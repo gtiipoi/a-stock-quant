@@ -16,6 +16,45 @@ import threading
 _LOCK = threading.Lock()
 _CACHE = {}
 
+# 全市场回购表（6013 条）——所有票共享 + 磁盘缓存
+_ALL_RP = {"ts": 0, "df": None}
+_ALL_RP_TTL = 86400     # 1 天
+_RP_FILE = None
+
+
+def _rp_cache_path():
+    global _RP_FILE
+    if _RP_FILE is None:
+        try:
+            import config
+            _RP_FILE = os.path.join(config.CACHE_DIR, "repurchase_all.pkl")
+        except Exception:
+            _RP_FILE = "repurchase_all.pkl"
+    return _RP_FILE
+
+
+def _load_rp_disk():
+    """从磁盘读回购表"""
+    try:
+        p = _rp_cache_path()
+        if os.path.exists(p) and time.time() - os.path.getmtime(p) < _ALL_RP_TTL:
+            import pandas as pd
+            df = pd.read_pickle(p)
+            if df is not None and len(df):
+                return df
+    except Exception:
+        pass
+    return None
+
+
+def _save_rp_disk(df):
+    try:
+        p = _rp_cache_path()
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        df.to_pickle(p)
+    except Exception:
+        pass
+
 # 利好关键词（按优先级）
 GOOD_WORDS = [
     "回购", "增持", "中标", "订单", "预增", "扭亏", "盈利", "签约",
@@ -76,8 +115,8 @@ def _match_type(ntype: str, title: str) -> list:
     return hits
 
 
-def fetch(code: str, limit: int = 200, ttl: int = 600) -> dict:
-    """拉个股公告"""
+def fetch(code: str, limit: int = 200, ttl: int = 1800) -> dict:
+    """拉个股公告（内存 30 分钟 + 磁盘 12 小时）"""
     key = f"nt_{code}_{limit}"
     with _LOCK:
         hit = _CACHE.get(key)
@@ -85,6 +124,22 @@ def fetch(code: str, limit: int = 200, ttl: int = 600) -> dict:
             d = dict(hit[1])
             d["cached"] = True
             return d
+
+    # 磁盘缓存
+    try:
+        import config
+        dp = os.path.join(config.CACHE_DIR, f"notice_{code}.pkl")
+        if os.path.exists(dp) and time.time() - os.path.getmtime(dp) < 43200:
+            import pandas as pd
+            cached = pd.read_pickle(dp)
+            if cached:
+                with _LOCK:
+                    _CACHE[key] = (time.time(), cached)
+                d = dict(cached)
+                d["cached"] = True
+                return d
+    except Exception:
+        pass
 
     import akshare as ak
     try:
@@ -144,6 +199,14 @@ def fetch(code: str, limit: int = 200, ttl: int = 600) -> dict:
     }
     with _LOCK:
         _CACHE[key] = (time.time(), out)
+    # 写盘
+    try:
+        import config
+        dp = os.path.join(config.CACHE_DIR, f"notice_{code}.pkl")
+        import pandas as pd
+        pd.to_pickle(out, dp)
+    except Exception:
+        pass
     return out
 
 
@@ -157,11 +220,29 @@ def repurchase(code: str, ttl: int = 3600) -> dict:
             d["cached"] = True
             return d
 
-    import akshare as ak
-    try:
-        df = ak.stock_repurchase_em()
-    except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:150]}"}
+    # 用共享的全市场表（只拉一次，所有票复用）
+    with _LOCK:
+        need = _ALL_RP["df"] is None or time.time() - _ALL_RP["ts"] > _ALL_RP_TTL
+
+    df = _ALL_RP["df"]
+    if need:
+        # 先试磁盘
+        df = _load_rp_disk()
+        if df is not None:
+            with _LOCK:
+                _ALL_RP["df"] = df
+                _ALL_RP["ts"] = time.time()
+        else:
+            import akshare as ak
+            try:
+                df = ak.stock_repurchase_em()
+                with _LOCK:
+                    _ALL_RP["df"] = df
+                    _ALL_RP["ts"] = time.time()
+                _save_rp_disk(df)
+            except Exception as e:
+                if df is None:
+                    return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:150]}"}
 
     if df is None or len(df) == 0:
         return {"ok": True, "has": False}

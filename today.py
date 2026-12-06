@@ -98,7 +98,7 @@ def build(force: bool = False) -> dict:
         except Exception:
             return None
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=8) as ex:
         futs = {
             "notice": ex.submit(_fetch_notice),
             "repurchase": ex.submit(_fetch_repurchase),

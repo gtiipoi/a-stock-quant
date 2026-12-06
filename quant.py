@@ -35,6 +35,11 @@ import config
 
 BASE_DIR = config.BASE_DIR
 CACHE_DIR = config.CACHE_DIR
+
+# 内存缓存：{key: (时间戳, DataFrame)}，最多 200 只
+_MEM_CACHE = {}
+_MEM_CACHE_MAX = 200
+_MEM_TTL = 300          # 5 分钟
 EM_COOLDOWN_SEC = config.EM_COOLDOWN_SEC
 DEFAULT_FEE = config.DEFAULT_FEE
 DEFAULT_STAMP = config.DEFAULT_STAMP
@@ -85,11 +90,61 @@ _RENAME = {
 }
 
 
-def load_data(code, start=None, end=None, adjust="qfq"):
-    """拉日线。返回 DataFrame: date/open/high/low/close/volume/amount/turnover(+pct)"""
+def _slice_df(df, start, end):
+    """按日期切片（缓存存的是全量）"""
+    if df is None or len(df) == 0:
+        return df
+    out = df
+    if start:
+        s = str(start)
+        s = f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 and s.isdigit() else s
+        out = out[out["date"] >= s]
+    if end:
+        e = str(end)
+        e = f"{e[:4]}-{e[4:6]}-{e[6:8]}" if len(e) == 8 and e.isdigit() else e
+        out = out[out["date"] <= e]
+    return out.reset_index(drop=True)
+
+
+def load_data(code, start=None, end=None, adjust="qfq", use_cache=True):
+    """拉日线。返回 DataFrame: date/open/high/low/close/volume/amount/turnover(+pct)
+
+    两级缓存：内存 5 分钟 / 磁盘 3 天（config.DATA_CACHE_TTL）
+    传 use_cache=False 强制刷新。
+    """
     import akshare as ak
     symbol = _with_prefix(code)
     raw_code = _norm_code(code)
+
+    # ══════════════ 缓存检查 ══════════════
+    if use_cache:
+        mkey = raw_code + "_" + adjust
+
+        # ① 内存缓存
+        try:
+            if mkey in _MEM_CACHE:
+                _ts, _cdf = _MEM_CACHE[mkey]
+                if time.time() - _ts < _MEM_TTL:
+                    return _slice_df(_cdf.copy(), start, end)
+        except Exception:
+            pass
+
+        # ② 磁盘缓存（整段 try，任何一步失败都静默降级到拉取）
+        try:
+            cpath = os.path.join(CACHE_DIR, mkey + ".pkl")
+            _age = time.time() - os.path.getmtime(cpath)
+            if _age < config.DATA_CACHE_TTL:
+                import pandas as _pd
+                _cdf = _pd.read_pickle(cpath)
+                if _cdf is not None and len(_cdf) > 0:
+                    _MEM_CACHE[mkey] = (time.time(), _cdf)
+                    if len(_MEM_CACHE) > _MEM_CACHE_MAX:
+                        _old = min(_MEM_CACHE.items(), key=lambda x: x[1][0])[0]
+                        _MEM_CACHE.pop(_old, None)
+                    return _slice_df(_cdf.copy(), start, end)
+        except Exception:
+            pass
+
     df, used = None, ""
     errors = []
 
@@ -175,6 +230,20 @@ def load_data(code, start=None, end=None, adjust="qfq"):
     df = df.reset_index(drop=True)
     df.attrs["source"] = used
     df.attrs["code"] = raw_code
+
+    # ══════════════ 写缓存 ══════════════
+    if use_cache and df is not None and len(df):
+        try:
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            _mkey = raw_code + "_" + adjust
+            df.to_pickle(os.path.join(CACHE_DIR, _mkey + ".pkl"))
+            _MEM_CACHE[_mkey] = (time.time(), df)
+            if len(_MEM_CACHE) > _MEM_CACHE_MAX:
+                _o = min(_MEM_CACHE.items(), key=lambda x: x[1][0])[0]
+                _MEM_CACHE.pop(_o, None)
+        except Exception:
+            pass
+
     return df
 
 

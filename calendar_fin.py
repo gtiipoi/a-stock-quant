@@ -111,13 +111,34 @@ def disclosure_table(period: str = None, ttl: int = 43200) -> dict:
 #  ② 业绩报表（已披露的实际数字）
 # ══════════════════════════════════════════════════════════════
 def performance(period_date: str = "20260930", ttl: int = 43200) -> dict:
-    """某期的业绩报表（每股收益/营收/净利润/同比）"""
+    """某期的业绩报表（每股收益/营收/净利润/同比）——含磁盘缓存"""
+    import os
+
     def fetch():
         import akshare as ak
+        # 先试磁盘
+        disk = None
         try:
-            df = ak.stock_yjbb_em(date=period_date)
-        except Exception as e:
-            return {"ok": False, "error": f"业绩报表失败：{str(e)[:70]}"}
+            import config
+            dp = os.path.join(config.CACHE_DIR, f"yjbb_{period_date}.pkl")
+            if os.path.exists(dp) and time.time() - os.path.getmtime(dp) < ttl:
+                import pandas as pd
+                disk = pd.read_pickle(dp)
+        except Exception:
+            disk = None
+        if disk is not None and len(disk):
+            df = disk
+        else:
+            try:
+                df = ak.stock_yjbb_em(date=period_date)
+                try:
+                    import config
+                    dp = os.path.join(config.CACHE_DIR, f"yjbb_{period_date}.pkl")
+                    df.to_pickle(dp)
+                except Exception:
+                    pass
+            except Exception as e:
+                return {"ok": False, "error": f"业绩报表失败：{str(e)[:70]}"}
         if df is None or len(df) == 0:
             return {"ok": True, "available": False, "note": "这期还没有业绩报表"}
 

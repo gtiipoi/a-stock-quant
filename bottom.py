@@ -195,7 +195,7 @@ def scan_one(code: str) -> dict:
     return out
 
 
-def scan(codes: list, min_score: int = 40, workers: int = 6) -> dict:
+def scan(codes: list, min_score: int = 40, workers: int = 12) -> dict:
     """批量扫描"""
     codes = [str(c).zfill(6) for c in codes if c]
     if not codes:

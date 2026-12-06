@@ -23,7 +23,7 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
 # ---------------- 缓存有效期（秒） ----------------
-DATA_CACHE_TTL = 86400          # 个股日线磁盘缓存（1 天）
+DATA_CACHE_TTL = 3 * 86400      # 个股日线磁盘缓存（3 天，减少重复拉取）
 NAME_CACHE_TTL = 7 * 86400      # 股票名称库（7 天）
 CALENDAR_TTL = 30 * 86400       # 交易日历（30 天，跨年会自动刷新）
 SNAPSHOT_TTL = 180              # 全市场行情快照（内存，3 分钟）
@@ -36,7 +36,7 @@ EM_COOLDOWN_SEC = 600           # 触发限流后 10 分钟内不再请求东财
 # ---------------- 新浪批量行情 ----------------
 SINA_BATCH_URL = "https://hq.sinajs.cn/list="
 SINA_BATCH_CHUNK = 150          # 单次请求股票数
-SINA_BATCH_WORKERS = 6          # 并发线程
+SINA_BATCH_WORKERS = 12         # 并发线程（6→12，批量接口提速）
 SINA_BATCH_TIMEOUT = 12
 
 # ---------------- 回测参数 ----------------

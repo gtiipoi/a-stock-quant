@@ -49,7 +49,7 @@ def build(force: bool = False) -> dict:
             return code, None
 
     data = {}
-    with ThreadPoolExecutor(max_workers=5) as ex:
+    with ThreadPoolExecutor(max_workers=8) as ex:
         for code, df in ex.map(_load, codes):
             data[code] = df
 

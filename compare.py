@@ -11,8 +11,11 @@ from concurrent.futures import ThreadPoolExecutor
 _CACHE = {}
 
 
-def _one(code: str) -> dict:
-    """拉一只票的全部对比数据"""
+def _one(code: str, fin_map: dict = None) -> dict:
+    """拉一只票的全部对比数据
+
+    fin_map: 预先拉好的财务数据（{code: performance}），避免每只票重复拉全市场
+    """
     out = {"code": code, "ok": False, "errors": []}
 
     # 行情 + 技术
@@ -47,20 +50,16 @@ def _one(code: str) -> dict:
     except Exception as e:
         out["errors"].append(f"行情: {type(e).__name__}")
 
-    # 财务
+    # 财务（用预拉好的数据）
     try:
-        import calendar_fin as CF
-        fin = CF.for_stocks([code])
-        for x in (fin.get("items") or []):
-            if x.get("code") == code and x.get("performance"):
-                p = x["performance"]
-                out["eps"] = p.get("eps")
-                out["profit_yi"] = p.get("profit_yi")
-                out["profit_yoy"] = p.get("profit_yoy")
-                out["revenue_yi"] = p.get("revenue_yi")
-                out["revenue_yoy"] = p.get("revenue_yoy")
-                out["roe"] = p.get("roe")
-                out["fin_period"] = (fin.get("period") or "")
+        p = (fin_map or {}).get(code)
+        if p:
+            out["eps"] = p.get("eps")
+            out["profit_yi"] = p.get("profit_yi")
+            out["profit_yoy"] = p.get("profit_yoy")
+            out["revenue_yi"] = p.get("revenue_yi")
+            out["revenue_yoy"] = p.get("revenue_yoy")
+            out["roe"] = p.get("roe")
     except Exception as e:
         out["errors"].append(f"财务: {type(e).__name__}")
 
@@ -101,8 +100,26 @@ def run(codes: list) -> dict:
         d["cached"] = True
         return d
 
-    with ThreadPoolExecutor(max_workers=len(codes)) as ex:
-        results = list(ex.map(_one, codes))
+    # ── 预热全局数据（只拉一次，所有票共享）──
+    fin_map = {}
+    try:
+        import calendar_fin as CF
+        fin = CF.for_stocks(codes)          # 一次传全部 code
+        for x in (fin.get("items") or []):
+            if x.get("code") and x.get("performance"):
+                fin_map[x["code"]] = x["performance"]
+    except Exception:
+        pass
+
+    # 触发全市场回购表 + 第一只票的公告（建立缓存）
+    try:
+        import notice as NT
+        NT.repurchase(codes[0])
+    except Exception:
+        pass
+
+    with ThreadPoolExecutor(max_workers=min(len(codes), 8)) as ex:
+        results = list(ex.map(lambda c: _one(c, fin_map), codes))
 
     # 打分排序（综合）
     def total_score(x):
