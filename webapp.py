@@ -2470,6 +2470,62 @@ def api_report():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/radar")
+def api_radar():
+    """持仓预警雷达：按紧急程度排序"""
+    import alerts as AL
+    import quant as Q
+    import positions as P
+
+    def prov(code):
+        df = Q.compute_indicators(Q.ensure_columns(Q.load_data(code)))
+        lv = Q.key_levels(df) or {}
+        try:
+            plan = Q.trade_plan(df, 100000, 2.0) or {}
+        except Exception:
+            plan = {}
+        res = (lv.get("resistance") or [{}])
+        sup = (lv.get("support") or [{}])
+        return df, {
+            "stop": (plan.get("stop") or {}).get("price"),
+            "reduce": (plan.get("primary_target") or {}).get("price"),
+            "pressure": res[0].get("price") if res else None,
+            "support": sup[0].get("price") if sup else None,
+        }, ""
+
+    try:
+        r = AL.check_all(prov)
+        items = [x for x in (r.get("items") or []) if x.get("ok")]
+        order = {"critical": 0, "danger": 1, "warning": 2, "normal": 3, "good": 4}
+        items.sort(key=lambda x: order.get(x.get("level"), 9))
+
+        # 每只票补充：距止损/压力多少
+        for x in items:
+            price = x.get("price")
+            stop = x.get("stop")
+            pres = x.get("pressure")
+            x["gap_stop"] = round((price / stop - 1) * 100, 1) if price and stop else None
+            x["gap_pressure"] = round((pres / price - 1) * 100, 1) if price and pres else None
+            # 补充仓位占比
+            x["shares"] = 0
+            for it in P.load_items():
+                if it.get("code") == x.get("code"):
+                    x["shares"] = it.get("shares")
+                    break
+
+        return jsonify({
+            "ok": True,
+            "count": len(items),
+            "urgent": len([x for x in items if x.get("level") in ("critical", "danger", "warning")]),
+            "items": items,
+            "summary": r.get("summary"),
+        })
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
