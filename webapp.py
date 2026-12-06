@@ -2430,6 +2430,17 @@ def api_life_events():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/today")
+def api_today():
+    import today as T
+    try:
+        return jsonify(T.build(force=request.args.get("force") == "1"))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""

@@ -615,6 +615,13 @@
     </div>
   </div>
 
+
+  <!-- ============ 今日必读 ============ -->
+  <div id="tab-today" style="display:none">
+    <div id="tdBox"><div class="muted" style="padding:30px;text-align:center">
+      正在汇总今天要关注的事…（要拉持仓、公告、财务、纪律，约 30 秒）</div></div>
+  </div>
+
   <!-- ============ 交易纪律（左右分栏） ============ -->
   <div id="tab-discipline" style="display:none">
     <div class="disc-layout">
@@ -4238,6 +4245,147 @@ async function lifeDel(idx) {
   } catch (e) {}
 }
 
+
+/* ================= 今日必读 ================= */
+async function loadToday(force) {
+  var box = document.getElementById('tdBox');
+  if (!box) return;
+  if (window.dshSkeleton) dshSkeleton(box, 8);
+
+  try {
+    var d = await jget('/api/today' + (force ? '?force=1' : ''), 400000);
+    if (!d.ok) { box.innerHTML = '<div style="color:#f87171;padding:20px">' + d.error + '</div>'; return; }
+
+    var st = d.status || {};
+    var html = '';
+
+    // ── 顶部 ──
+    html += '<div class="card" style="background:linear-gradient(135deg,rgba(43,122,238,.08),transparent)">' +
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+        '<div><div style="font-size:20px;color:#fff;font-weight:600">' +
+          d.date + ' <span style="font-size:13px;color:#8b98ac">' + d.weekday + '</span></div>' +
+          '<div style="font-size:12.5px;color:#d7dee8;margin-top:5px">' + d.summary + '</div></div>' +
+        '<span style="margin-left:auto;display:flex;gap:8px">' +
+          '<button class="ghost" onclick="loadToday(true)" style="padding:6px 12px;font-size:11.5px">刷新</button>' +
+        '</span>' +
+      '</div></div>';
+
+    // ── 状态条 ──
+    var chips = [];
+    if (st.discipline) {
+      chips.push('<span style="padding:5px 11px;background:#161d2b;border:1px solid ' +
+        st.discipline.color + '55;border-radius:16px;font-size:11.5px">' +
+        '⚖️ 纪律 <b style="color:' + st.discipline.color + '">' + st.discipline.score +
+        '</b> ' + st.discipline.grade + ' 级</span>');
+    }
+    if (st.asset) {
+      chips.push('<span style="padding:5px 11px;background:#161d2b;border:1px solid #232d3f;' +
+        'border-radius:16px;font-size:11.5px">💰 资产 <b>' +
+        st.asset.total_asset.toLocaleString() + '</b></span>');
+      chips.push('<span style="padding:5px 11px;background:#161d2b;border:1px solid #232d3f;' +
+        'border-radius:16px;font-size:11.5px">现金 <b style="color:' +
+        (st.asset.cash_pct < 20 ? '#f87171' : '#4ade80') + '">' +
+        st.asset.cash_pct + '%</b></span>');
+    }
+    if (st.market) {
+      var mk = st.market;
+      if (mk.sh) chips.push('<span style="padding:5px 11px;background:#161d2b;border:1px solid #232d3f;' +
+        'border-radius:16px;font-size:11.5px">上证 <b>' + (mk.sh.close || mk.sh) + '</b></span>');
+    }
+    if (chips.length) {
+      html += '<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        chips.join('') + '</div></div>';
+    }
+
+    // ── 必须处理 ──
+    if (d.must_do.length) {
+      html += '<div class="card" style="border-color:#f8717155">' +
+        '<h3 style="color:#f87171">🔴 ' + d.must_do.length + ' 件必须处理</h3>';
+      d.must_do.forEach(function (x) {
+        html += '<div style="padding:11px 13px;background:rgba(248,113,113,.06);' +
+          'border-left:3px solid #f87171;border-radius:7px;margin-bottom:8px">' +
+          '<div style="font-size:13px;color:#e3e9f2;font-weight:600">' + x.icon + ' ' + x.title + '</div>' +
+          '<div style="font-size:11.5px;color:#9aa7b8;margin-top:4px;line-height:1.8">' + (x.text || '') + '</div>' +
+          (x.action ? '<div style="font-size:11.5px;color:#fbbf24;margin-top:4px">→ ' + x.action + '</div>' : '') +
+          '<div style="margin-top:7px;display:flex;gap:7px">' +
+            (x.code ? '<button class="ghost" style="padding:4px 10px;font-size:11px" ' +
+              'onclick="jumpTo(\'single\',\'' + x.code + '\')">看K线</button>' : '') +
+            (x.kind === 'alert' || x.kind === 'position'
+              ? '<button class="ghost" style="padding:4px 10px;font-size:11px" ' +
+                'onclick="switchTab(\'discipline\')">看纪律</button>' : '') +
+          '</div></div>';
+      });
+      html += '</div>';
+    }
+
+    // ── 要留意 ──
+    if (d.watch.length) {
+      html += '<div class="card" style="border-color:#fbbf2444">' +
+        '<h3 style="color:#fbbf24">🟡 ' + d.watch.length + ' 件要留意</h3>';
+      d.watch.forEach(function (x) {
+        html += '<div style="padding:9px 12px;background:rgba(251,191,36,.05);' +
+          'border-left:3px solid #fbbf24;border-radius:7px;margin-bottom:6px">' +
+          '<div style="font-size:12.5px;color:#d7dee8">' + x.icon + ' ' + x.title + '</div>' +
+          (x.text ? '<div style="font-size:11px;color:#8b98ac;margin-top:3px">' + x.text + '</div>' : '') +
+          (x.action ? '<div style="font-size:11px;color:#fbbf24;margin-top:3px">→ ' + x.action + '</div>' : '') +
+          '</div>';
+      });
+      html += '</div>';
+    }
+
+    // ── 最近公告 ──
+    if (st.notices && st.notices.length) {
+      html += '<div class="card"><h3>📰 最近公告 <span>7 天内</span></h3>';
+      st.notices.forEach(function (n) {
+        html += '<div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed #232d3f;' +
+          'font-size:11.5px;align-items:baseline">' +
+          '<span style="color:#6b7688;width:44px;flex-shrink:0">' + n.date.slice(5) + '</span>' +
+          '<span style="color:' + n.color + ';width:32px;flex-shrink:0">' + n.label + '</span>' +
+          '<a href="' + (n.url || '#') + '" target="_blank" rel="noopener" ' +
+            'style="flex:1;color:#d7dee8;text-decoration:none">' + n.title + '</a></div>';
+      });
+      html += '<div style="margin-top:8px"><a href="#" onclick="switchTab(\'notice\');return false;" ' +
+        'style="font-size:11.5px;color:#2b7aee">查看全部公告 →</a></div></div>';
+    }
+
+    // ── 今日一句 ──
+    if (st.quote) {
+      html += '<div class="card" style="border-color:#fbbf2444;background:linear-gradient(135deg,' +
+        'rgba(251,191,36,.06),transparent)"><div style="text-align:center;padding:10px 0">' +
+        '<div style="font-size:11px;color:#8b98ac;letter-spacing:3px;margin-bottom:9px">今 日 一 句</div>' +
+        '<div style="font-size:14px;color:#fbbf24;line-height:1.95">「' + st.quote.text + '」</div>' +
+        '<div style="font-size:11px;color:#8b98ac;margin-top:7px">—— ' + st.quote.who + '</div>' +
+        '</div></div>';
+    }
+
+    // ── 快捷入口 ──
+    html += '<div class="card"><h3>去哪儿</h3>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px">' +
+      [['纪律','⚖️','discipline'],['持仓','📦','positions'],['公告','📰','notice'],
+       ['财报','📊','calendar'],['资金','💰','capital'],['学习','📚','learn']].map(function (x) {
+        return '<a href="#" onclick="switchTab(\'' + x[2] + '\');return false;" ' +
+          'style="padding:11px;background:#161d2b;border:1px solid #232d3f;border-radius:8px;' +
+          'text-align:center;text-decoration:none;font-size:12px;color:#d7dee8">' +
+          x[1] + ' ' + x[0] + '</a>';
+      }).join('') + '</div></div>';
+
+    box.innerHTML = html;
+    if (window.dshFadeIn) dshFadeIn(box);
+  } catch (e) {
+    box.innerHTML = '<div style="color:#f87171;padding:20px">' + e.message + '</div>';
+  }
+}
+
+function jumpTo(sub, code) {
+  if (code) {
+    var el = document.getElementById('code');
+    if (el) el.value = code;
+    state.code = code;
+  }
+  switchTab(sub);
+  if (sub === 'single' && typeof runAnalyze === 'function') setTimeout(runAnalyze, 200);
+}
+
 /* ================= 公告 ================= */
 var ntData = null, ntCat = '';
 
@@ -7539,6 +7687,12 @@ setTimeout(function boot() {
 
 /* ================= 信息架构：6 主标签 × 二级标签 ================= */
 var GROUPS = {
+  today: {
+    label: '今日',
+    subs: [
+      { id: 'today', label: '今日必读' },
+    ],
+  },
   discipline: {
     label: '纪律',
     subs: [
@@ -7636,6 +7790,11 @@ function allSubIds() {
 
 /* 懒加载钩子 */
 function activateSub(sub) {
+  if (sub === 'today') {
+    if (!document.getElementById('tdBox').dataset.done) {
+      document.getElementById('tdBox').dataset.done = '1'; loadToday();
+    }
+  }
   if (sub === 'notice') {
     var nc = document.getElementById('ntCode');
     if (nc && !nc.value) nc.value = state.code || '';
@@ -7843,6 +8002,10 @@ setTimeout(function initFromHash() {
     switchTab(target);
   } else if (target) {
     switchTab(target);   // 旧格式的单个子页 id
+  } else if (GROUPS.today) {
+    // 首次访问（没有 lastTab）→ 进「今日必读」
+    curGroup = 'today'; curSub = 'today';
+    switchTab('today');
   }
 
   // ?ai=1 自动打开 AI 助手面板
