@@ -3965,6 +3965,85 @@ async function sendAi() {
 
 
 
+
+/* 升级路径页里的人生 K 线大图 */
+var lifeChartUp = null;
+
+async function renderLifeBigInUpgrade() {
+  var box = document.getElementById('lifeBigChart');
+  if (!box) return;
+  if (!lifeData) {
+    try {
+      var d = await jget('/api/life', 60000);
+      if (d.ok) lifeData = d;
+    } catch (e) {}
+  }
+  if (!lifeData || !lifeData.bars.length) {
+    box.innerHTML = '<div class="muted" style="text-align:center;padding-top:120px">还没有人生事件，点右上角「编辑事件」加一条</div>';
+    return;
+  }
+  var d = lifeData;
+  var col = d.total_return >= 0 ? '#4ade80' : '#f87171';
+  var sumEl = document.getElementById('lifeBigSum');
+  if (sumEl) sumEl.innerHTML =
+    '人生指数 <b style="color:' + col + ';font-size:13px">' + d.index + '</b>' +
+    '　·　' + (d.total_return >= 0 ? '+' : '') + d.total_return + '%' +
+    '　·　最大回撤 ' + d.max_drawdown + '%' +
+    '　·　' + d.count + ' 件事';
+  var vEl = document.getElementById('lifeBigVerdict');
+  if (vEl) vEl.textContent = d.verdict;
+
+  if (lifeChartUp) { try { lifeChartUp.dispose(); } catch (e) {} }
+  lifeChartUp = echarts.init(box);
+
+  var names = d.bars.map(function (b) { return b.icon + ' ' + b.title; });
+  lifeChartUp.setOption({
+    backgroundColor: 'transparent',
+    animation: true,
+    grid: { left: 52, right: 20, top: 26, bottom: 52 },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'cross' },
+      backgroundColor: 'rgba(20,26,38,.96)', borderColor: '#2a3444',
+      textStyle: { color: '#d7dee8', fontSize: 12 },
+      formatter: function (ps) {
+        var b = d.bars[ps[0].dataIndex];
+        if (!b) return '';
+        return '<div style="font-size:13px;margin-bottom:4px">' + b.icon + ' <b>' +
+          b.title + '</b>　<span style="color:#8b98ac">' + b.date + '</span></div>' +
+          '人生指数 ' + b.close + '<br>' +
+          '变化 <b style="color:' + (b.change >= 0 ? '#4ade80' : '#f87171') + '">' +
+          (b.change >= 0 ? '+' : '') + b.change + '%</b><br>' +
+          '之前 ' + b.open + ' → 之后 ' + b.close +
+          (b.note ? '<br><span style="color:#8b98ac;font-size:11.5px">「' + b.note + '」</span>' : '');
+      }
+    },
+    xAxis: {
+      type: 'category', data: names,
+      axisLine: { lineStyle: { color: '#333' } },
+      axisLabel: { color: '#8b98ac', fontSize: 10, interval: 0, rotate: 28 }
+    },
+    yAxis: {
+      scale: true,
+      splitLine: { lineStyle: { color: '#1d2636' } },
+      axisLabel: { color: '#8b98ac', fontSize: 10 }
+    },
+    dataZoom: [{ type: 'inside' }],
+    series: [{
+      type: 'candlestick',
+      data: d.bars.map(function (b) { return b.ohlc; }),
+      itemStyle: { color: '#4ade80', color0: '#f87171',
+                   borderColor: '#4ade80', borderColor0: '#f87171' },
+      barMaxWidth: 34,
+      markLine: {
+        symbol: 'none', silent: true, animation: false,
+        lineStyle: { color: 'rgba(139,152,172,.35)', width: 1, type: 'dashed' },
+        data: [{ yAxis: 100, label: { formatter: '起点 100', color: '#8b98ac', fontSize: 10 } }]
+      }
+    }]
+  }, true);
+  setTimeout(function () { lifeChartUp && lifeChartUp.resize(); }, 60);
+}
+
 /* ================= 我的人生 K 线 ================= */
 var lifeChartMini = null, lifeChartBig = null, lifeData = null;
 
@@ -4282,7 +4361,7 @@ async function loadRepurchase(code) {
 }
 
 /* ================= 纪律页左右分栏（新实现） ================= */
-var discD = null, discIdx = 'cost', discCh = null;
+var discD = null, discIdx = 'upgrade', discCh = null;
 
 var DISC_MENU = [
   { k: 'upgrade', ic: '📈', t: '升级路径' },
@@ -4387,6 +4466,7 @@ function discSwitch(k) {
   };
   box.innerHTML = map[k] ? map[k]() : '<div class="muted">—</div>';
   if (window.dshFadeIn) dshFadeIn(box);
+  if (k === 'upgrade') setTimeout(renderLifeBigInUpgrade, 80);
 }
 
 /* ── 各块渲染 ── */
@@ -4412,8 +4492,21 @@ function discRU() {
         '<div style="font-size:10px;color:#6b7688">' + (u.next ? u.next.name : '满级') + '</div></div>' +
     '</div>' +
     '<div style="padding:12px;background:#1a2233;border-radius:8px;font-size:12px;color:#fbbf24;' +
-      'line-height:1.9;text-align:center">' +
+      'line-height:1.9;text-align:center;margin-bottom:18px">' +
       (u.next ? '再做对一件小事就能升级 —— 去「改进行动」看具体做什么' : '已经满级，保持住') +
+    '</div>' +
+    /* ── 我的人生 K 线（大图） ── */
+    '<div style="border-top:1px solid #232d3f;padding-top:16px">' +
+      '<div style="display:flex;align-items:center;gap:9px;margin-bottom:10px">' +
+        '<span style="font-size:15px">🌱</span>' +
+        '<span style="font-size:13px;color:#e3e9f2;font-weight:600">我的人生</span>' +
+        '<span id="lifeBigSum" style="font-size:11px;color:#8b98ac"></span>' +
+        '<a href="#" onclick="openLife();return false;" style="margin-left:auto;' +
+          'font-size:11px;color:#2b7aee">编辑事件 →</a>' +
+      '</div>' +
+      '<div id="lifeBigChart" style="height:300px"></div>' +
+      '<div id="lifeBigVerdict" style="font-size:11.5px;color:#8b98ac;text-align:center;' +
+        'margin-top:8px"></div>' +
     '</div>';
 }
 
