@@ -1527,22 +1527,6 @@
       </div>
     </div>
 
-  <!-- ============ news ============ -->
-  <div id="tab-news" style="display:none">
-      <div class="card">
-        <h3>消息面 <span>新闻 / 公告 / 业绩预告，按关键词判断倾向</span></h3>
-        <div class="bar" style="margin-bottom:8px">
-          <div class="searchbox">
-            <input id="code9" placeholder="股票代码，如 002943" autocomplete="off">
-            <div class="sug" id="sug9"></div>
-          </div>
-          <button onclick="loadNews()">查消息</button>
-          <span class="muted" id="newsMsg" style="align-self:center">利空/利好是关键词匹配，每条会列出命中的词</span>
-        </div>
-        <div id="newsVerdict"></div>
-      </div>
-      <div class="grid" id="newsPanels"></div>
-    </div>
 
   <!-- ============ debate ============ -->
   <div id="tab-debate" style="display:none">
@@ -2204,7 +2188,6 @@ bindSearch(document.getElementById('code5'), document.getElementById('sug5'), ()
 bindSearch(document.getElementById('code6'), document.getElementById('sug6'), () => loadSummary());
 bindSearch(document.getElementById('code7'), document.getElementById('sug7'), () => addPosition());
 bindSearch(document.getElementById('code8'), document.getElementById('sug8'), () => loadStockSenti());
-bindSearch(document.getElementById('code9'), document.getElementById('sug9'), () => loadNews());
 bindSearch(document.getElementById('codeA'), document.getElementById('sugA'), () => loadDebate());
 bindSearch(document.getElementById('codeB'), document.getElementById('sugB'), () => loadHolders());
 bindSearch(document.getElementById('codeS'), document.getElementById('sugS'), () => loadSectorStock());
@@ -3433,7 +3416,6 @@ function initTools(t) {
   if (t === 'screen') loadScreenFields();
   if (t === 'senti') { loadSentiAll(); }
   if (t === 'candle') loadCandleList();
-  if (t === 'news') loadNews();
   if (t === 'debate') loadDebate();
   if (t === 'holders') loadHolders();
   if (t === 'push') { loadPushStatus(); loadSchedule(); }
@@ -3730,79 +3712,7 @@ async function loadCandleList() {
 
 
 
-/* ── 消息面 ── */
-async function loadNews() {
-  const code = (document.getElementById('code9').value || '').trim() || state.code;
-  const msg = document.getElementById('newsMsg');
-  const vbox = document.getElementById('newsVerdict');
-  const panels = document.getElementById('newsPanels');
-  if (!code) { msg.textContent = '先填代码'; return; }
-  msg.textContent = '拉取中…（新闻+公告+业绩预告，约 20 秒）';
-  vbox.innerHTML = ''; panels.innerHTML = '';
-  try {
-    const d = await jget(`/api/news?code=${encodeURIComponent(code)}`, 200000);
-    if (!d.ok) { msg.textContent = '❌ ' + (d.error || '失败'); return; }
-    const toneColor = d.tone === '偏多' ? '#f87171' : d.tone === '偏空' ? '#4ade80' : '#8b98ac';
-    msg.textContent = `${d.name || ''}（${d.code}）`;
-    vbox.innerHTML = `<div style="display:flex;gap:22px;flex-wrap:wrap;align-items:center">
-      <div><div class="muted">消息面倾向</div>
-        <div style="font-size:22px;font-weight:bold;color:${toneColor}">${d.tone}</div></div>
-      <div><div class="muted">利好 / 利空</div>
-        <div style="font-size:18px;color:#d7dee8">${d.bull_count} / ${d.bear_count}</div></div>
-      <div style="flex:1;min-width:260px"><div class="reason">${d.verdict}</div></div>
-    </div>`;
 
-    const news = d.news || {};
-    const notices = d.notices || {};
-    const fc = d.forecast || {};
-
-    let html = '';
-    // 新闻
-    html += `<div class="card"><h3>个股新闻 <span>${news.ok ? news.count + ' 条' : '不可用'}</span></h3>`;
-    if (news.ok && news.items.length) {
-      html += news.items.slice(0, 12).map(x => {
-        const c = x.tone === '利好' ? '#f87171' : x.tone === '利空' ? '#4ade80' : '#8b98ac';
-        return `<div style="padding:7px 0;border-bottom:1px dashed #232d3f">
-          <div style="font-size:12.5px;color:#d7dee8;line-height:1.5">
-            <span style="color:${c};font-size:11px;margin-right:5px">[${x.tone}]</span>${x.title}
-          </div>
-          <div class="muted" style="font-size:11px;margin-top:2px">${x.time.slice(0,10)}　${x.source}
-            ${x.words && x.words.length ? '　命中：' + x.words.join('、') : ''}</div>
-        </div>`;
-      }).join('');
-    } else html += `<div class="muted">${news.error || '近期没有新闻'}</div>`;
-    html += '</div>';
-
-    // 业绩预告 —— 这条最关键，单独放
-    html += `<div class="card"><h3>业绩预告 <span>${fc.ok ? (fc.period || '') : '不可用'}</span></h3>`;
-    if (fc.ok && fc.items && fc.items.length) {
-      html += fc.items.map(x => {
-        const chg = x.change_pct;
-        const c = chg === null ? '#8b98ac' : chg > 0 ? '#f87171' : '#4ade80';
-        return `<div style="padding:7px 0;border-bottom:1px dashed #232d3f">
-          <div style="font-size:12.5px;color:#d7dee8">${x.name} ${x.type || ''}
-            ${chg !== null ? `<b style="color:${c}">　${chg > 0 ? '+' : ''}${chg}%</b>` : ''}</div>
-          <div class="muted" style="font-size:11px;margin-top:2px">${x.text}</div>
-        </div>`;
-      }).join('');
-    } else html += `<div class="muted">${fc.error || '近期没有业绩预告'}</div>`;
-    html += '</div>';
-
-    // 公告
-    html += `<div class="card"><h3>公告 <span>${notices.ok ? notices.count + ' 条（' + notices.date + '）' : '不可用'}</span></h3>`;
-    if (notices.ok && notices.items.length) {
-      html += notices.items.slice(0, 10).map(x => {
-        const c = x.tone === '利好' ? '#f87171' : x.tone === '利空' ? '#4ade80' : '#8b98ac';
-        return `<div style="padding:6px 0;border-bottom:1px dashed #232d3f;font-size:12px">
-          <span style="color:${c}">[${x.tone}]</span> ${x.title.slice(0, 50)}
-          <span class="muted" style="font-size:11px">　${x.type}</span></div>`;
-      }).join('');
-    } else html += `<div class="muted">${notices.error || '没有公告'}</div>`;
-    html += '</div>';
-
-    panels.innerHTML = html;
-  } catch (e) { msg.textContent = '❌ ' + e.message; }
-}
 
 /* ── 多空辩论 ── */
 async function loadDebate() {
@@ -9510,7 +9420,6 @@ var GROUPS = {
     label: '消息面',
     subs: [
       { id: 'notice', label: '公告' },
-      { id: 'news', label: '新闻公告' },
       { id: 'senti', label: '人气情绪' },
       { id: 'debate', label: '多空辩论' },
     ],
@@ -9673,7 +9582,6 @@ function activateSub(sub) {
     if (stale) { state.drawLoaded = true; loadDraw(); }
     setTimeout(() => chartDraw && chartDraw.resize(), 60);
   }
-  if (sub === 'news') { if (!document.getElementById('newsVerdict').dataset.done) { document.getElementById('newsVerdict').dataset.done = '1'; loadNews(); } }
   if (sub === 'senti') { if (!toolsLoaded.senti) { toolsLoaded.senti = true; loadSentiAll(); } }
   if (sub === 'debate') { if (!document.getElementById('debateVerdict').dataset.done) { document.getElementById('debateVerdict').dataset.done = '1'; loadDebate(); } }
   if (sub === 'holders') { if (!document.getElementById('holdVerdict').dataset.done) { document.getElementById('holdVerdict').dataset.done = '1'; loadHolders(); } }

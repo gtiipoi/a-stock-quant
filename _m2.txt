@@ -1,0 +1,20 @@
+删掉「新闻公告」（用户反馈没用）
+
+用户：股东户数别删吧那就 -> 只删新闻公告
+
+删除清单：
+① 侧边栏导航项   { id: 'news', label: '新闻公告' }
+② 页面容器       <div id="tab-news">（16 行，含 code9 输入框 + newsVerdict + newsPanels）
+③ loadNews() 函数
+④ 3 处调用点：
+   - if (t === 'news') loadNews();
+   - if (sub === 'news') { ... newsVerdict ... }
+   - bindSearch(code9, sug9, () => loadNews())
+⑤ 清掉残留（newsVerdict / newsPanels / code9 / sug9）
+
+保留（按用户要求）：
+- 股东户数（holders）完整保留
+- /api/holders 接口保留（筹码面顶部指标还在用）
+- /api/news 接口保留（没删后端，只是前端入口去掉）
+
+消息面组现在剩 3 项：公告 / 人气情绪 / 多空辩论
