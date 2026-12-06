@@ -503,6 +503,22 @@
     </div>
   </div>
 
+
+  <!-- ============ 交易纪律 ============ -->
+  <div id="tab-discipline" style="display:none">
+    <div class="card" id="discHero">
+      <div id="discScoreWrap"><div class="muted">判定中…</div></div>
+    </div>
+    <div class="card">
+      <h3>四类纪律 <span>哪块在拖后腿</span></h3>
+      <div id="discCats"></div>
+    </div>
+    <div class="card">
+      <h3>十二条铁律 <span id="discTag"></span></h3>
+      <div id="discRules"></div>
+    </div>
+  </div>
+
   <!-- ============ 考试推演（独立页：过去考试 + 现在往后猜，同一张图） ============ -->
   <div id="tab-forecast" style="display:none">
     <div class="bar">
@@ -3805,6 +3821,96 @@ async function sendAi() {
 
 
 
+
+/* ================= 交易纪律 ================= */
+async function loadDiscipline() {
+  const hero = document.getElementById('discScoreWrap');
+  const cats = document.getElementById('discCats');
+  const rules = document.getElementById('discRules');
+  const tag = document.getElementById('discTag');
+  hero.innerHTML = '<div class="muted">判定中…要拉行情和财务数据</div>';
+  cats.innerHTML = '';
+  rules.innerHTML = '';
+
+  try {
+    const d = await jget('/api/discipline', 300000);
+    if (!d.ok) { hero.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+
+    // ── 大分数 ──
+    const r = 54, circ = 2 * Math.PI * r;
+    const dash = circ * (d.score / 100);
+    hero.innerHTML = `
+      <div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap">
+        <div style="position:relative;width:130px;height:130px;flex-shrink:0">
+          <svg width="130" height="130" style="transform:rotate(-90deg)">
+            <circle cx="65" cy="65" r="${r}" fill="none" stroke="#1b2330" stroke-width="10"/>
+            <circle cx="65" cy="65" r="${r}" fill="none" stroke="${d.color}" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="${dash} ${circ}"
+              style="transition:stroke-dasharray .8s ease"/>
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;
+            align-items:center;justify-content:center">
+            <div style="font-size:30px;font-weight:bold;color:${d.color};line-height:1">${d.score}</div>
+            <div style="font-size:10.5px;color:#6b7688;margin-top:2px">/ 100</div>
+          </div>
+        </div>
+
+        <div style="flex:1;min-width:260px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+            <span style="font-size:26px;font-weight:bold;color:${d.color};letter-spacing:1px">${d.grade}</span>
+            <span style="font-size:12px;color:#8b98ac">级</span>
+            <span style="margin-left:auto;font-size:11.5px;color:${d.color}">
+              ${d.violated_count} / ${d.total_rules} 条违反
+            </span>
+          </div>
+          <div style="font-size:13px;color:#d7dee8;line-height:1.9">${d.verdict}</div>
+          <div style="font-size:10.5px;color:#6b7688;margin-top:8px">${d.note}</div>
+        </div>
+      </div>`;
+
+    // ── 分类进度 ──
+    cats.innerHTML = Object.entries(d.by_cat).map(([c, v]) => {
+      const col = v.pct >= 80 ? '#4ade80' : v.pct >= 50 ? '#fbbf24' : '#f87171';
+      return `<div style="margin-bottom:11px">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px">
+          <span style="color:#d7dee8">${c}</span>
+          <span style="color:${col}">${v.pct}%　<span class="muted">${v.got}/${v.total}分</span></span>
+        </div>
+        <div style="height:6px;background:#1b2330;border-radius:3px;overflow:hidden">
+          <div style="height:100%;width:${v.pct}%;background:${col};border-radius:3px;
+            transition:width .8s ease"></div>
+        </div>
+      </div>`;
+    }).join('');
+
+    // ── 铁律卡片 ──
+    tag.textContent = `${d.total_rules} 条 · 违反的排前面`;
+    rules.innerHTML = d.items.map(x => {
+      const col = x.ok ? '#4ade80' : '#f87171';
+      const bg = x.ok ? 'transparent' : 'rgba(248,113,113,.05)';
+      return `<div style="display:flex;gap:12px;padding:11px 13px;margin-bottom:7px;
+        background:#161d2b;border:1px solid ${x.ok ? '#232d3f' : 'rgba(248,113,113,.35)'};
+        border-left:3px solid ${col};border-radius:7px">
+        <div style="font-size:20px;line-height:1.3;flex-shrink:0">${x.icon}</div>
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+            <span style="font-size:12.5px;color:#e3e9f2;font-weight:600">${x.title}</span>
+            <span style="font-size:10px;color:${col};background:${col}1a;padding:1px 6px;
+              border-radius:3px">${x.ok ? '遵守' : '违反'}</span>
+            <span style="font-size:10px;color:#6b7688;margin-left:auto">权重 ${x.weight}</span>
+          </div>
+          <div style="font-size:11px;color:#6b7688;line-height:1.7;margin-top:3px">${x.why}</div>
+          <div style="font-size:11.5px;color:${col};margin-top:5px;font-weight:600">${x.detail}</div>
+          ${x.evidence && x.evidence.length ? `<div style="font-size:10.5px;color:#8b98ac;
+            margin-top:3px;line-height:1.7">${x.evidence.join('　·　')}</div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    hero.innerHTML = `<div style="color:#f87171">${e.message}</div>`;
+  }
+}
+
 /* ================= 新手必读 ================= */
 async function loadKbBasic() {
   const box = document.getElementById('basicBody');
@@ -6301,6 +6407,12 @@ setTimeout(function boot() {
 
 /* ================= 信息架构：6 主标签 × 二级标签 ================= */
 var GROUPS = {
+  discipline: {
+    label: '纪律',
+    subs: [
+      { id: 'discipline', label: '交易铁律' },
+    ],
+  },
   positions: {
     label: '持仓',
     subs: [
@@ -6391,6 +6503,7 @@ function allSubIds() {
 
 /* 懒加载钩子 */
 function activateSub(sub) {
+  if (sub === 'discipline') { if (!document.getElementById('discRules').dataset.done) { document.getElementById('discRules').dataset.done = '1'; loadDiscipline(); } }
   if (sub === 'positions') { if (!posReport || posDirty) loadPositions(); }
   if (sub === 'watch') renderWatch();
   if (sub === 'corr') { if (!document.getElementById('corrBox').dataset.done) { document.getElementById('corrBox').dataset.done = '1'; loadCorr(); } }

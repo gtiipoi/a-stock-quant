@@ -2340,6 +2340,25 @@ def api_ai_clear():
     return jsonify(AI.clear_history())
 
 
+
+
+# ---------------- 交易纪律 ----------------
+@app.route("/api/discipline")
+def api_discipline():
+    import discipline as D
+    try:
+        return jsonify(D.check())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
+@app.route("/api/discipline/rules")
+def api_discipline_rules():
+    """只看铁律清单，不做判定"""
+    import discipline as D
+    return jsonify({"ok": True, "rules": D.RULES, "cats": D.CATS})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
