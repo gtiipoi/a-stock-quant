@@ -2547,6 +2547,13 @@ def api_bottom():
     min_score = int(request.args.get("min_score", 40))
     mode = request.args.get("mode", "").strip()
 
+    # 本地库模式：扫所有已缓存的票（能抓缓慢阴跌型）
+    if mode == "local" and not codes:
+        try:
+            return jsonify(B.scan_local(min_score=min_score))
+        except Exception as e:
+            return jsonify({"ok": False, "error": str(e)[:250]})
+
     # 全市场模式：先用跌幅榜粗筛
     if mode == "market" and not codes:
         top_n = int(request.args.get("top", 300))
@@ -2612,7 +2619,23 @@ def api_breadth():
         return jsonify({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"})
 
 
-@app.route("/api/status")
+
+
+@app.route("/api/bottom/prefetch", methods=["POST", "GET"])
+def api_bottom_prefetch():
+    """后台预取全市场 K 线"""
+    import prefetch as PF
+    act = request.args.get("action", "start")
+    if act == "stop":
+        return jsonify(PF.stop())
+    if act == "status":
+        return jsonify({"ok": True, "status": PF.status(), "coverage": PF.coverage()})
+    workers = int(request.args.get("workers", 12))
+    limit = int(request.args.get("limit", 0))
+    return jsonify(PF.start(workers=workers, limit=limit))
+
+
+@app.route("/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
     cached = sorted([f[:-4] for f in os.listdir(CACHE_DIR) if f.endswith(".pkl")])

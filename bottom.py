@@ -297,3 +297,24 @@ def scan_market(top_n: int = 300, min_score: int = 40, workers: int = 12) -> dic
     r["note"] = (f"从全市场 {len(rows)} 只里取今日跌幅前 {len(codes)} 名做 K 线分析。"
                  f"分数越高反转概率越大，但不是保证。")
     return r
+
+def scan_local(min_score: int = 40, workers: int = 12) -> dict:
+    """扫本地库里**所有**票（用于抓「缓慢阴跌型」）
+
+    前提：已经跑过 prefetch 预取，本地有大量 K 线缓存。
+    """
+    import prefetch as PF
+
+    codes = PF.local_codes()
+    if not codes:
+        return {"ok": False, "error": "本地库是空的，先在页面上跑一次「后台预取」"}
+
+    r = scan(codes, min_score=min_score, workers=workers)
+    cov = PF.coverage()
+    r["mode"] = "local"
+    r["pool_size"] = len(codes)
+    r["picked"] = len(codes)
+    r["coverage"] = cov
+    r["note"] = (f"扫本地库全部 {len(codes)} 只（全市场 {cov['total']} 只，覆盖率 {cov['pct']}%）。"
+                 f"这个模式能抓到「缓慢阴跌半年、最近悄悄止跌」的票。")
+    return r
