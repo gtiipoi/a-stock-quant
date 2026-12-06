@@ -4435,7 +4435,7 @@ async function renderLifeBigInUpgrade() {
     return;
   }
   var d = lifeData;
-  var col = d.total_return >= 0 ? '#4ade80' : '#f87171';
+  var col = d.total_return >= 0 ? '#f87171' : '#4ade80';   // A股：红涨绿跌
   var sumEl = document.getElementById('lifeBigSum');
   if (sumEl) sumEl.innerHTML =
     '人生指数 <b style="color:' + col + ';font-size:13px">' + d.index + '</b>' +
@@ -4446,6 +4446,7 @@ async function renderLifeBigInUpgrade() {
   if (vEl) vEl.textContent = d.verdict;
 
   if (lifeChartUp) { try { lifeChartUp.dispose(); } catch (e) {} }
+  if (!box.clientWidth) { setTimeout(function(){ renderLifeBigInUpgrade(); }, 120); return; }
   lifeChartUp = echarts.init(box);
 
   var names = d.bars.map(function (b) { return b.icon + ' ' + b.title; });
@@ -4463,7 +4464,7 @@ async function renderLifeBigInUpgrade() {
         return '<div style="font-size:13px;margin-bottom:4px">' + b.icon + ' <b>' +
           b.title + '</b>　<span style="color:#8b98ac">' + b.date + '</span></div>' +
           '人生指数 ' + b.close + '<br>' +
-          '变化 <b style="color:' + (b.change >= 0 ? '#4ade80' : '#f87171') + '">' +
+          '变化 <b style="color:' + (b.change >= 0 ? '#f87171' : '#4ade80') + '">' +
           (b.change >= 0 ? '+' : '') + b.change + '%</b><br>' +
           '之前 ' + b.open + ' → 之后 ' + b.close +
           (b.note ? '<br><span style="color:#8b98ac;font-size:11.5px">「' + b.note + '」</span>' : '');
@@ -4483,8 +4484,8 @@ async function renderLifeBigInUpgrade() {
     series: [{
       type: 'candlestick',
       data: d.bars.map(function (b) { return b.ohlc; }),
-      itemStyle: { color: '#4ade80', color0: '#f87171',
-                   borderColor: '#4ade80', borderColor0: '#f87171' },
+      itemStyle: { color: '#f87171', color0: '#4ade80',   // A股：阳线红/阴线绿
+                   borderColor: '#f87171', borderColor0: '#4ade80' },
       barMaxWidth: 34,
       markLine: {
         symbol: 'none', silent: true, animation: false,
@@ -4510,7 +4511,7 @@ async function loadLifeMini() {
     }
     lifeData = d;
     var idxEl = document.getElementById('lifeIdx');
-    var col = d.total_return >= 0 ? '#4ade80' : '#f87171';
+    var col = d.total_return >= 0 ? '#f87171' : '#4ade80';   // A股：红涨绿跌
     if (idxEl) idxEl.innerHTML = '<span style="color:' + col + '">' + d.index + '</span>';
     document.getElementById('lifeFoot').textContent =
       (d.total_return >= 0 ? '+' : '') + d.total_return + '% · ' + d.count + ' 件事';
@@ -4536,8 +4537,8 @@ async function loadLifeMini() {
       series: [{
         type: 'candlestick',
         data: d.bars.map(function (b) { return b.ohlc; }),
-        itemStyle: { color: '#4ade80', color0: '#f87171',
-                     borderColor: '#4ade80', borderColor0: '#f87171' },
+        itemStyle: { color: '#f87171', color0: '#4ade80',   // A股：阳线红/阴线绿
+                     borderColor: '#f87171', borderColor0: '#4ade80' },
         barMaxWidth: 9
       }]
     }, true);
@@ -4586,7 +4587,7 @@ function renderLifeBig() {
         return '<div style="font-size:13px;margin-bottom:4px">' + b.icon + ' <b>' + b.title +
           '</b>　<span style="color:#8b98ac">' + b.date + '</span></div>' +
           '人生指数 ' + b.close + '<br>' +
-          '变化 <b style="color:' + (b.change >= 0 ? '#4ade80' : '#f87171') + '">' +
+          '变化 <b style="color:' + (b.change >= 0 ? '#f87171' : '#4ade80') + '">' +
           (b.change >= 0 ? '+' : '') + b.change + '%</b><br>' +
           '之前 ' + b.open + ' → 之后 ' + b.close +
           (b.note ? '<br><span style="color:#8b98ac;font-size:11.5px">「' + b.note + '」</span>' : '');
@@ -4607,8 +4608,8 @@ function renderLifeBig() {
       name: '人生指数',
       type: 'candlestick',
       data: d.bars.map(function (b) { return b.ohlc; }),
-      itemStyle: { color: '#4ade80', color0: '#f87171',
-                   borderColor: '#4ade80', borderColor0: '#f87171' },
+      itemStyle: { color: '#f87171', color0: '#4ade80',   // A股：阳线红/阴线绿
+                   borderColor: '#f87171', borderColor0: '#4ade80' },
       barMaxWidth: 40,
       markLine: {
         symbol: 'none', silent: true, animation: false,
@@ -5761,6 +5762,9 @@ function discRU() {
       '<div id="lifeBigVerdict" style="font-size:11.5px;color:#8b98ac;text-align:center;' +
         'margin-top:8px"></div>' +
     '</div>';
+
+    // 容器生成后再渲染图表（否则宽度为 0 画不出来）
+    setTimeout(function () { renderLifeBigInUpgrade(); }, 60);
 }
 
 function discRC() {
