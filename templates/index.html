@@ -1660,8 +1660,6 @@ async function renderBigIntraday() {
   document.getElementById('bigTip').textContent =
     `${keep.length} 个交易日 · ${times.length} 根分钟 · 首 ${first} → 末 ${last}（${((last/first-1)*100).toFixed(2)}%）`;
 
-  const totalLen2 = agg.dates.length;
-  const lastPos2 = totalLen2 > 0 ? ((agg0.dates.length - 0.5) / totalLen2) * 100 : 100;
 
   chartBig.setOption({
     backgroundColor: 'transparent',
@@ -1913,6 +1911,10 @@ function renderBigChart() {
     value: v,
     itemStyle: { color: agg.kline[i][1] >= agg.kline[i][0] ? 'rgba(248,113,113,.55)' : 'rgba(74,222,128,.55)' }
   }));
+
+  // 最后一根有数据的K线在补点后的百分比位置（初始视图只显示到它，看起来铺满）
+  const totalLen2 = agg.dates.length;
+  const lastPos2 = totalLen2 > 0 ? ((agg0.dates.length - 0.5) / totalLen2) * 100 : 100;
 
   chartBig.setOption({
     backgroundColor: 'transparent',
