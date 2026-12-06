@@ -25,26 +25,94 @@ import urllib.error
 CFG_PATH = "ai.json"
 HIST_PATH = "ai_history.json"
 
+# 每个服务商：默认模型 + 可选模型列表 + 价格说明 + 是否支持工具调用
+# 注意：AI 助手依赖 function calling（工具调用），不支持这个能力的模型用不了
 PRESETS = {
-    "deepseek": {
-        "base": "https://api.deepseek.com/v1",
-        "model": "deepseek-chat",
-        "name": "DeepSeek",
-    },
     "zhipu": {
         "base": "https://open.bigmodel.cn/api/paas/v4",
         "model": "glm-4-flash",
-        "name": "智谱 GLM",
+        "name": "智谱 GLM（有免费额度）",
+        "models": [
+            {"id": "glm-4-flash", "note": "免费", "tool": True},
+            {"id": "glm-4-air", "note": "¥0.5/百万", "tool": True},
+            {"id": "glm-4-plus", "note": "¥5/百万", "tool": True},
+            {"id": "glm-4", "note": "¥100/百万", "tool": True},
+        ],
+        "key_url": "https://open.bigmodel.cn/usercenter/apikeys",
+    },
+    "deepseek": {
+        "base": "https://api.deepseek.com/v1",
+        "model": "deepseek-chat",
+        "name": "DeepSeek（便宜好用）",
+        "models": [
+            {"id": "deepseek-chat", "note": "¥1/百万输入", "tool": True},
+            {"id": "deepseek-reasoner", "note": "R1 推理模型，不支持工具调用", "tool": False},
+        ],
+        "key_url": "https://platform.deepseek.com/api_keys",
+    },
+    "siliconflow": {
+        "base": "https://api.siliconflow.cn/v1",
+        "model": "Qwen/Qwen2.5-7B-Instruct",
+        "name": "硅基流动（开源模型聚合，有免费）",
+        "models": [
+            {"id": "Qwen/Qwen2.5-7B-Instruct", "note": "免费", "tool": True},
+            {"id": "Qwen/Qwen2.5-72B-Instruct", "note": "¥4.13/百万", "tool": True},
+            {"id": "deepseek-ai/DeepSeek-V3", "note": "¥1/百万", "tool": True},
+            {"id": "THUDM/glm-4-9b-chat", "note": "免费", "tool": True},
+        ],
+        "key_url": "https://cloud.siliconflow.cn/account/ak",
+    },
+    "dashscope": {
+        "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "model": "qwen-plus",
+        "name": "阿里通义千问",
+        "models": [
+            {"id": "qwen-turbo", "note": "¥0.3/百万", "tool": True},
+            {"id": "qwen-plus", "note": "¥0.8/百万", "tool": True},
+            {"id": "qwen-max", "note": "¥20/百万", "tool": True},
+            {"id": "qwen-long", "note": "长文本", "tool": True},
+        ],
+        "key_url": "https://bailian.console.aliyun.com/?apiKey=1",
+    },
+    "ark": {
+        "base": "https://ark.cn-beijing.volces.com/api/v3",
+        "model": "doubao-pro-32k",
+        "name": "字节豆包",
+        "models": [
+            {"id": "doubao-lite-32k", "note": "¥0.3/百万", "tool": True},
+            {"id": "doubao-pro-32k", "note": "¥0.8/百万", "tool": True},
+            {"id": "doubao-pro-128k", "note": "长文本", "tool": True},
+        ],
+        "key_url": "https://console.volcengine.com/ark",
     },
     "moonshot": {
         "base": "https://api.moonshot.cn/v1",
         "model": "moonshot-v1-8k",
         "name": "月之暗面 Kimi",
+        "models": [
+            {"id": "moonshot-v1-8k", "note": "¥12/百万", "tool": True},
+            {"id": "moonshot-v1-32k", "note": "¥24/百万", "tool": True},
+            {"id": "moonshot-v1-128k", "note": "¥60/百万", "tool": True},
+        ],
+        "key_url": "https://platform.moonshot.cn/console/api-keys",
     },
     "openai": {
         "base": "https://api.openai.com/v1",
         "model": "gpt-4o-mini",
-        "name": "OpenAI",
+        "name": "OpenAI（需要科学上网）",
+        "models": [
+            {"id": "gpt-4o-mini", "note": "$0.15/百万", "tool": True},
+            {"id": "gpt-4o", "note": "$2.5/百万", "tool": True},
+            {"id": "gpt-4-turbo", "note": "$10/百万", "tool": True},
+        ],
+        "key_url": "https://platform.openai.com/api-keys",
+    },
+    "custom": {
+        "base": "",
+        "model": "",
+        "name": "自定义（OpenAI 兼容接口）",
+        "models": [],
+        "key_url": "",
     },
 }
 
@@ -88,6 +156,11 @@ def status() -> dict:
         "model": cfg.get("model") or PRESETS.get(cfg.get("provider", "deepseek"), {}).get("model"),
         "key_preview": (key[:6] + "…" + key[-4:]) if len(key) > 12 else "",
         "presets": {k: v["name"] for k, v in PRESETS.items()},
+        "models": PRESETS.get(cfg.get("provider") or "zhipu", {}).get("models", []),
+        "key_url": PRESETS.get(cfg.get("provider") or "zhipu", {}).get("key_url", ""),
+        "all_presets": {k: {"name": v["name"], "models": v["models"],
+                            "key_url": v["key_url"], "base": v["base"]}
+                        for k, v in PRESETS.items()},
         "history": len(_load_hist()),
     }
 

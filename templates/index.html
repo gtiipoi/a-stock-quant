@@ -3526,41 +3526,83 @@ async function aiBoot() {
   }
 }
 
-function aiShowCfg() {
+let aiPresets = {};   // 从 /api/ai/status 拿
+
+async function aiShowCfg() {
+  // 先拉预置
+  if (!Object.keys(aiPresets).length) {
+    try {
+      const st = await jget('/api/ai/status', 30000);
+      aiPresets = st.all_presets || {};
+    } catch (e) {}
+  }
   const box = document.getElementById('aiMsgs');
+  // 按推荐顺序：智谱(免费) > DeepSeek(便宜) > 硅基流动 > 通义 > 豆包 > Kimi > OpenAI > 自定义
+  const ORDER = ['zhipu', 'deepseek', 'siliconflow', 'dashscope', 'ark', 'moonshot', 'openai', 'custom'];
+  const keys = ORDER.filter(k => aiPresets[k]).concat(
+    Object.keys(aiPresets).filter(k => !ORDER.includes(k)));
+  const saved = (aiPresets.__saved__) || 'zhipu';
+  const opts = keys.map(k =>
+    `<option value="${k}"${k === saved ? ' selected' : ''}>${aiPresets[k].name}</option>`).join('');
+
   box.innerHTML = `
     <div class="ai-cfg">
       <div style="color:#e3e9f2;font-size:13px;margin-bottom:8px">配置 AI 助手</div>
-      填一个支持 function calling 的 API Key，就能让我帮你操作这个工具。<br><br>
+      填一个支持工具调用的 API Key，就能让我帮你操作这个工具。<br><br>
       <label style="font-size:11px">服务商</label>
-      <select id="aiProvider" onchange="aiProviderChange()">
-        <option value="deepseek">DeepSeek（推荐，便宜）</option>
-        <option value="zhipu">智谱 GLM（有免费额度）</option>
-        <option value="moonshot">月之暗面 Kimi</option>
-        <option value="openai">OpenAI</option>
-      </select>
+      <select id="aiProvider" onchange="aiProviderChange()">${opts}</select>
+      <label style="font-size:11px">模型</label>
+      <select id="aiModel"></select>
+      <div id="aiModelNote" style="font-size:10.5px;color:#6b7688;margin:-4px 0 8px"></div>
       <label style="font-size:11px">API Key</label>
-      <input id="aiKey" type="password" placeholder="sk-...">
-      <label style="font-size:11px">模型（可留空用默认）</label>
-      <input id="aiModel" placeholder="deepseek-chat">
+      <input id="aiKey" type="password" placeholder="粘贴 Key">
       <button onclick="aiSaveCfg()">保存并测试</button>
-      <div style="margin-top:10px;font-size:11px;color:#6b7688;line-height:1.8">
-        · DeepSeek：platform.deepseek.com → API Keys<br>
-        · 智谱：open.bigmodel.cn → API Keys<br>
-        · Key 只存在本机 ai.json，不上传
-      </div>
+      <div id="aiKeyUrl" style="margin-top:10px;font-size:11px;color:#6b7688;line-height:1.8"></div>
     </div>`;
+  aiProviderChange();
 }
 
 function aiProviderChange() {
-  const map = { deepseek: 'deepseek-chat', zhipu: 'glm-4-flash', moonshot: 'moonshot-v1-8k', openai: 'gpt-4o-mini' };
-  document.getElementById('aiModel').placeholder = map[document.getElementById('aiProvider').value] || '';
+  const pk = document.getElementById('aiProvider').value;
+  const preset = aiPresets[pk] || {};
+  const sel = document.getElementById('aiModel');
+  const note = document.getElementById('aiModelNote');
+  const urlBox = document.getElementById('aiKeyUrl');
+
+  // 模型下拉
+  sel.innerHTML = (preset.models || []).map(m =>
+    `<option value="${m.id}">${m.id}　${m.note || ''}${m.tool === false ? '　⚠不支持工具调用' : ''}</option>`
+  ).join('') || '<option value="">（手动填模型名）</option>';
+
+  if (!(preset.models || []).length) {
+    sel.outerHTML = `<input id="aiModel" placeholder="模型名，如 foo-chat">`;
+  }
+
+  // 不支持工具调用的提醒
+  sel.onchange = () => {
+    const m = (preset.models || []).find(x => x.id === sel.value);
+    if (m && m.tool === false) {
+      note.innerHTML = `<span style="color:#f87171">⚠ 这个模型不支持工具调用，AI 助手用不了（它没法执行操作）</span>`;
+    } else {
+      note.textContent = m ? (m.note || '') : '';
+    }
+  };
+
+  // 拿 key 的链接
+  if (preset.key_url) {
+    urlBox.innerHTML = `拿 Key：<a href="${preset.key_url}" target="_blank"
+      style="color:#2b7aee">${preset.key_url}</a><br>
+      · Key 只存在本机 ai.json，不上传`;
+  } else {
+    urlBox.innerHTML = `自定义接口：填 OpenAI 兼容的 base url + 模型名<br>· Key 只存在本机 ai.json，不上传`;
+  }
 }
 
 async function aiSaveCfg() {
   const provider = document.getElementById('aiProvider').value;
   const key = document.getElementById('aiKey').value.trim();
-  const model = document.getElementById('aiModel').value.trim();
+  const modelEl = document.getElementById('aiModel');
+  const model = modelEl ? (modelEl.value || '').trim() : '';
   if (!key) { alert('填一下 API Key'); return; }
   try {
     const r = await fetch('/api/ai/config', {
