@@ -671,6 +671,18 @@
         <button onclick="loadBottomMarket()" style="background:#f87171">全市场扫描</button>
         <button class="ghost" onclick="loadBottom('002943,300750,600519')">示例</button>
       </div>
+      <div style="margin-bottom:9px;padding:8px 11px;background:rgba(251,191,36,.06);
+                  border-left:3px solid #fbbf24;border-radius:5px;font-size:11px;
+                  color:#9aa7b8;line-height:1.85">
+        <b style="color:#fbbf24">⚠️ 扫描范围有限制</b>　
+        「全市场扫描」只取<b style="color:#d7dee8">今日跌幅前 300 名</b>，
+        所以能抓住「刚急跌完、正在出现反转迹象」的票；
+        <b style="color:#f87171">抓不住</b>「已经缓慢阴跌半年、最近几天悄悄止跌」的票
+        （那种今天跌幅不够大，进不了榜）。
+        想覆盖后者，得扫全市场 5200 只，要 1~4 小时。
+        <br>
+        <span style="color:#6b7688">要精确找某只票，直接把代码填进输入框点「扫描输入的代码」。</span>
+      </div>
       <div id="btStat" class="muted" style="margin-bottom:8px;font-size:11.5px"></div>
       <div id="btList"></div>
     </div>
