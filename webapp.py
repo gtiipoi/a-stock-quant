@@ -274,6 +274,102 @@ def quick_row(code, years=DEFAULT_YEARS):
 
 
 # ---------------- 路由 ----------------
+
+# ══════════════════ 访问鉴权 ══════════════════
+@app.before_request
+def check_auth():
+    """本机免密；外部设备要密码（存 cookie）"""
+    try:
+        import config as _cfg
+        pwd_need = getattr(_cfg, "ACCESS_PASSWORD", "") or ""
+    except Exception:
+        pwd_need = ""
+
+    # 没设密码就全放行
+    if not pwd_need:
+        return
+
+    # 本机免密
+    remote = request.remote_addr or ""
+    if remote in ("127.0.0.1", "::1", "localhost"):
+        return
+
+    # 登录接口 / 静态资源放行
+    if request.path in ("/api/login",):
+        return
+    if request.path.startswith("/static/"):
+        return
+
+    # 查 cookie
+    got = request.cookies.get("qt_pwd", "")
+    if got == pwd_need:
+        return
+
+    # 没登录
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "need_login": True,
+                        "error": "需要密码"}), 401
+    # 页面请求：返回一个极简登录页
+    return """<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>量化工具 · 登录</title>
+<style>
+body{background:#0b0f16;color:#d7dee8;font-family:-apple-system,"Microsoft YaHei";
+     display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+.box{background:#161d2b;border:1px solid #232d3f;border-radius:12px;padding:32px 28px;
+     min-width:280px;text-align:center}
+h1{font-size:16px;margin:0 0 6px;color:#fff}
+p{font-size:12px;color:#8b98ac;margin:0 0 18px}
+input{width:100%;padding:11px 13px;background:#0b111a;border:1px solid #2a3444;
+      border-radius:8px;color:#d7dee8;font-size:14px;box-sizing:border-box}
+button{width:100%;margin-top:12px;padding:11px;background:#2b7aee;border:none;
+       border-radius:8px;color:#fff;font-size:14px;cursor:pointer}
+.err{color:#f87171;font-size:12px;margin-top:10px;min-height:16px}
+</style></head><body>
+<div class="box">
+  <h1>🔒 量化工具</h1>
+  <p>这台设备需要密码</p>
+  <input id="p" type="password" placeholder="输入密码" autofocus>
+  <button onclick="go()">进入</button>
+  <div class="err" id="e"></div>
+</div>
+<script>
+async function go(){
+  var p = document.getElementById('p').value;
+  var r = await fetch('/api/login', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({password: p})});
+  var d = await r.json();
+  if (d.ok) { location.reload(); }
+  else { document.getElementById('e').textContent = d.error || '密码不对'; }
+}
+document.getElementById('p').addEventListener('keydown', function(e){
+  if (e.key === 'Enter') go();
+});
+</script></body></html>"""
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    """登录：密码对了种 cookie"""
+    try:
+        import config as _cfg
+        pwd_need = getattr(_cfg, "ACCESS_PASSWORD", "") or ""
+    except Exception:
+        pwd_need = ""
+    data = request.get_json(silent=True) or {}
+    got = (data.get("password") or "").strip()
+    if not pwd_need:
+        return jsonify({"ok": True, "msg": "没设密码"})
+    if got != pwd_need:
+        return jsonify({"ok": False, "error": "密码不对"}), 401
+    resp = jsonify({"ok": True})
+    # 30 天有效
+    resp.set_cookie("qt_pwd", pwd_need, max_age=30 * 86400,
+                    httponly=True, samesite="Lax")
+    return resp
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -3016,8 +3112,28 @@ def api_refresh_snapshot():
 
 
 if __name__ == "__main__":
-    print("量化工具已启动: http://127.0.0.1:5000")
+    try:
+        import config as _cfg0
+        _lan = bool(getattr(_cfg0, "ALLOW_LAN", False))
+    except Exception:
+        _lan = False
+    _host = "0.0.0.0" if _lan else "127.0.0.1"
+    if _lan:
+        print("量化工具已启动（局域网模式）")
+        print("  本机:   http://127.0.0.1:5000")
+        import socket as _sk
+        try:
+            _s = _sk.socket(_sk.AF_INET, _sk.SOCK_DGRAM)
+            _s.connect(("8.8.8.8", 80))
+            _ip = _s.getsockname()[0]
+            _s.close()
+            print("  手机:   http://" + _ip + ":5000   （同一 WiFi 下）")
+            print("  密码见 config.py 里的 ACCESS_PASSWORD")
+        except Exception:
+            print("  手机:   http://<电脑IP>:5000")
+    else:
+        print("量化工具已启动: http://127.0.0.1:5000（仅本机）")
     import threading as _th
     import webbrowser
     _th.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5000")).start()
-    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
+    app.run(host=_host, port=5000, debug=False, threaded=True)
