@@ -600,6 +600,21 @@
   </div>
 
 
+
+  <!-- ============ 公告 ============ -->
+  <div id="tab-notice" style="display:none">
+    <div class="card">
+      <h3>个股公告 <span id="ntTag">加载中…</span></h3>
+      <div class="bar" style="margin-bottom:8px;flex-wrap:wrap">
+        <input id="ntCode" placeholder="代码" style="width:110px">
+        <button onclick="loadNotice()">查公告</button>
+        <span id="ntCats" style="display:flex;gap:5px;flex-wrap:wrap"></span>
+      </div>
+      <div id="ntStat" class="muted" style="margin-bottom:8px;font-size:11.5px"></div>
+      <div id="ntList"></div>
+    </div>
+  </div>
+
   <!-- ============ 交易纪律（左右分栏） ============ -->
   <div id="tab-discipline" style="display:none">
     <div class="disc-layout">
@@ -794,6 +809,7 @@
     <div class="muted" id="cmpMsg" style="margin-bottom:8px"></div>
 
     <div class="grid" id="cmpCards" style="display:none">
+      <div class="card" id="cmpRepo" style="display:none;grid-column:span 3"></div>
       <div class="card" style="grid-column:span 2">
         <h3>公司名片 <span id="cmpIndustry"></span></h3>
         <div class="big" id="cmpName">--</div>
@@ -3937,6 +3953,129 @@ async function sendAi() {
 
 
 
+
+/* ================= 公告 ================= */
+var ntData = null, ntCat = '';
+
+async function loadNotice(cat) {
+  var code = (document.getElementById('ntCode').value || '').trim() || state.code;
+  if (!code) { toast('先填代码', 'warn'); return; }
+  ntCat = (cat === undefined) ? ntCat : cat;
+  var tag = document.getElementById('ntTag');
+  var list = document.getElementById('ntList');
+  var stat = document.getElementById('ntStat');
+  tag.textContent = '加载中…';
+  if (window.dshSkeleton) dshSkeleton(list, 6);
+
+  try {
+    var d = await jget('/api/notice?code=' + encodeURIComponent(code) + '&limit=300', 200000);
+    if (!d.ok) { tag.textContent = '❌ ' + d.error; list.innerHTML = ''; return; }
+    ntData = d;
+    tag.textContent = d.total + ' 条';
+    stat.innerHTML = '<span style="color:#4ade80">利好 ' + d.stat.good + '</span>　' +
+      '<span style="color:#f87171">利空 ' + d.stat.bad + '</span>　' +
+      '<span style="color:#8b98ac">中性 ' + d.stat.neutral + '</span>　' +
+      '<span class="muted">· ' + (d.note || '') + '</span>';
+
+    // 分类按钮
+    var cats = ['', '回购', '增持减持', '业绩', '股权', '重组', '风险', '分红'];
+    document.getElementById('ntCats').innerHTML = cats.map(function (c) {
+      var cnt = c ? (d.cats[c] || 0) : d.total;
+      var on = (c === ntCat);
+      return '<button class="' + (on ? '' : 'ghost') + '" style="padding:4px 9px;font-size:11px" ' +
+        'onclick="loadNotice(\'' + c + '\')">' + (c || '全部') + ' ' + cnt + '</button>';
+    }).join('');
+
+    renderNoticeList();
+  } catch (e) {
+    tag.textContent = '❌ ' + e.message;
+    list.innerHTML = '';
+  }
+}
+
+function renderNoticeList() {
+  var d = ntData;
+  if (!d) return;
+  var items = ntCat ? d.items.filter(function (x) {
+    return (x.cat || []).indexOf(ntCat) >= 0;
+  }) : d.items;
+
+  if (!items.length) {
+    document.getElementById('ntList').innerHTML = '<div class="muted">这个分类下没有公告</div>';
+    return;
+  }
+
+  document.getElementById('ntList').innerHTML = items.map(function (x, i) {
+    var col = x.color;
+    return '<div style="display:flex;gap:11px;padding:9px 11px;margin-bottom:5px;background:#161d2b;' +
+      'border:1px solid ' + (x.sentiment === 'neutral' ? '#232d3f' : col + '55') + ';' +
+      'border-left:3px solid ' + col + ';border-radius:7px;align-items:flex-start">' +
+      '<div style="text-align:center;flex-shrink:0;width:44px">' +
+        '<div style="font-size:11px;color:#8b98ac">' + (x.date || '').slice(5) + '</div>' +
+        '<div style="font-size:9px;color:' + col + ';margin-top:2px">' + x.label + '</div></div>' +
+      '<div style="flex:1;min-width:0">' +
+        (x.url
+          ? '<a href="' + x.url + '" target="_blank" rel="noopener" style="font-size:12px;color:#d7dee8;' +
+            'text-decoration:none;line-height:1.6" onmouseover="this.style.color=\'#2b7aee\'" ' +
+            'onmouseout="this.style.color=\'#d7dee8\'">' + x.title + ' ↗</a>'
+          : '<div style="font-size:12px;color:#d7dee8;line-height:1.6">' + x.title + '</div>') +
+        '<div style="font-size:10px;color:#6b7688;margin-top:3px">' +
+          (x.type ? '<span style="background:#1a2233;padding:1px 6px;border-radius:3px;margin-right:6px">' +
+            x.type + '</span>' : '') +
+          (x.reason ? '<span style="color:' + col + '">' + x.reason + '</span>' : '') +
+        '</div>' +
+      '</div></div>';
+  }).join('');
+}
+
+/* ================= 回购卡（公司资料页） ================= */
+async function loadRepurchase(code) {
+  var box = document.getElementById('cmpRepo');
+  if (!box) return;
+  box.innerHTML = '<div class="muted" style="font-size:11.5px">查回购…</div>';
+  try {
+    var d = await jget('/api/repurchase?code=' + encodeURIComponent(code), 200000);
+    if (!d.ok || !d.has) {
+      box.style.display = 'none';
+      return;
+    }
+    var m = d.main;
+    var gap = (m.price_high && m.price_now) ? ((m.price_high / m.price_now - 1) * 100) : null;
+    box.style.display = 'block';
+    box.innerHTML =
+      '<h3>🟢 回购情况 <span>公司自己掏钱买自己的股票</span></h3>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:10px">' +
+        '<div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">' +
+          '<div class="muted" style="font-size:10.5px">计划金额</div>' +
+          '<div style="font-size:15px;color:#4ade80;font-weight:600">' +
+            (m.amt_low / 1e8).toFixed(1) + ' ~ ' + (m.amt_high / 1e8).toFixed(1) + ' 亿</div></div>' +
+        '<div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">' +
+          '<div class="muted" style="font-size:10.5px">价格上限</div>' +
+          '<div style="font-size:15px;color:#fbbf24;font-weight:600">' + m.price_high + ' 元</div></div>' +
+        '<div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">' +
+          '<div class="muted" style="font-size:10.5px">现价</div>' +
+          '<div style="font-size:15px;color:#d7dee8;font-weight:600">' + m.price_now + ' 元</div></div>' +
+        '<div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">' +
+          '<div class="muted" style="font-size:10.5px">距上限</div>' +
+          '<div style="font-size:15px;color:#4ade80;font-weight:600">' +
+            (gap !== null ? '+' + gap.toFixed(1) + '%' : '—') + '</div></div>' +
+      '</div>' +
+      '<div style="font-size:11.5px;color:#8b98ac;line-height:1.9">' +
+        '回购股数 ' + (m.vol_low / 1e4).toFixed(0) + ' ~ ' + (m.vol_high / 1e4).toFixed(0) + ' 万股　·　' +
+        '占总股本 ' + m.pct_low.toFixed(2) + '% ~ ' + m.pct_high.toFixed(2) + '%<br>' +
+        '起始 ' + m.start + (m.progress ? '　·　进度：' + m.progress : '') +
+      '</div>' +
+      (gap !== null && gap > 20
+        ? '<div style="margin-top:10px;padding:10px 12px;background:rgba(74,222,128,.08);' +
+          'border-radius:8px;font-size:12px;color:#4ade80;line-height:1.8">' +
+          '公司愿意花 ' + (m.amt_low / 1e8).toFixed(1) + ' 亿在 ' + m.price_high +
+          ' 元以下买，相当于自己说「我的股票值 ' + m.price_high + ' 块」。' +
+          '现价 ' + m.price_now + '，比这个价低 ' + gap.toFixed(0) + '%。</div>' : '');
+  } catch (e) {
+    box.style.display = 'none';
+  }
+}
+
 /* ================= 纪律页左右分栏（新实现） ================= */
 var discD = null, discIdx = 'cost', discCh = null;
 
@@ -6537,6 +6676,7 @@ async function loadCompany() {
 
 function renderProfile(p) {
   document.getElementById('cmpCards').style.display = 'grid';
+  loadRepurchase(p.code);
   document.getElementById('cmpIndustry').textContent = p.industry || '';
   document.getElementById('cmpName').textContent = `${p.short_name || p.name || ''}  ${p.code}`;
   document.getElementById('cmpPriceLine').innerHTML = p.last_close
@@ -7140,6 +7280,7 @@ var GROUPS = {
   news: {
     label: '消息面',
     subs: [
+      { id: 'notice', label: '公告' },
       { id: 'news', label: '新闻公告' },
       { id: 'senti', label: '人气情绪' },
       { id: 'debate', label: '多空辩论' },
@@ -7196,6 +7337,13 @@ function allSubIds() {
 
 /* 懒加载钩子 */
 function activateSub(sub) {
+  if (sub === 'notice') {
+    var nc = document.getElementById('ntCode');
+    if (nc && !nc.value) nc.value = state.code || '';
+    if (!document.getElementById('ntList').dataset.done) {
+      document.getElementById('ntList').dataset.done = '1'; loadNotice();
+    }
+  }
   if (sub === 'discipline') { if (!document.getElementById('discNav').dataset.done) { document.getElementById('discNav').dataset.done = '1'; discDLoad(); } }
   if (sub === 'positions') { if (!posReport || posDirty) loadPositions(); }
   if (sub === 'watch') renderWatch();

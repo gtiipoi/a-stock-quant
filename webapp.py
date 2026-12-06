@@ -2369,6 +2369,38 @@ def api_discipline_rules():
     return jsonify({"ok": True, "rules": D.RULES, "cats": D.CATS})
 
 
+
+
+# ---------------- 公告 / 回购 ----------------
+@app.route("/api/notice")
+def api_notice():
+    import notice as NT
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        r = NT.fetch(code, limit=int(request.args.get("limit", 200)))
+        cat = request.args.get("cat")
+        if cat and r.get("ok"):
+            r["items"] = [x for x in r["items"] if cat in (x.get("cat") or [])]
+            r["count"] = len(r["items"])
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
+@app.route("/api/repurchase")
+def api_repurchase():
+    import notice as NT
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        return jsonify(NT.repurchase(code))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
