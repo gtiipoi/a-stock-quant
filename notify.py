@@ -119,7 +119,7 @@ def test() -> dict:
 # ══════════════════════════════════════════════════════════════
 #  生成日报文本
 # ══════════════════════════════════════════════════════════════
-def build_daily_report(report: dict, check: dict = None) -> str:
+def build_daily_report(report: dict, check: dict = None, alerts: dict = None) -> str:
     """把持仓 report + 盯盘 check 拼成一条 markdown 消息"""
     L = []
     acc = report.get("account") or {}
@@ -140,6 +140,17 @@ def build_daily_report(report: dict, check: dict = None) -> str:
                 L.append(f"{icon} **{a.get('name')}** {a.get('text')}")
                 if a.get("action"):
                     L.append(f"　　→ {a.get('action')}")
+        L.append("")
+
+    # 关键位提醒放最前面（比什么都重要）
+    if alerts and alerts.get("ok") and alerts.get("urgent"):
+        L.append("### ⚠ 关键位提醒")
+        L.append("")
+        for a in alerts["urgent"]:
+            L.append(f"{a['icon']} **{a.get('name','')}** {a['code']}　{a['title']}")
+            L.append(f"　　{a['text']}")
+            if a.get("action"):
+                L.append(f"　　→ {a['action']}")
         L.append("")
 
     items = report.get("items") or []

@@ -103,7 +103,14 @@ def main() -> int:
     except Exception:
         chk = None
 
-    text = NT.build_daily_report(r, chk)
+    # 关键位提醒（止损/减仓/突破压力）
+    alerts = None
+    try:
+        alerts = requests.get(f"{API}/api/alerts", timeout=300).json()
+    except Exception as e:
+        log(f"关键位检查失败（不影响推送）：{e}")
+
+    text = NT.build_daily_report(r, chk, alerts)
     res = NT.send(f"持仓日报 {time.strftime('%m-%d')}", text)
     if res.get("ok"):
         log(f"推送成功（{res.get('channel')}），持仓 {r.get('count')} 只")

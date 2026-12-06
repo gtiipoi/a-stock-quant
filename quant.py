@@ -581,9 +581,52 @@ def run_backtest(df, mode="ma", init_cash=INIT_CASH, fast=5, slow=20,
     bench = float(closes[-1] / closes[0] - 1)
     bench_equity = (closes / closes[0] * init_cash).tolist()
 
+    # ── 收益集中度：看这个策略是靠稳定盈利还是靠几笔大赚 ──
+    pnls = [t["pnl"] for t in trades if "pnl" in t]
+    conc = {"top1_pct": None, "top3_pct": None, "winners": 0, "losers": 0,
+            "avg_win": None, "avg_loss": None, "verdict": "", "risk": ""}
+    if pnls:
+        win_p = sorted([p for p in pnls if p > 0], reverse=True)
+        loss_p = [p for p in pnls if p < 0]
+        total_win = sum(win_p)
+        conc["winners"] = len(win_p)
+        conc["losers"] = len(loss_p)
+        if win_p:
+            conc["avg_win"] = round(total_win / len(win_p), 0)
+            if total_win > 0:
+                conc["top1_pct"] = round(win_p[0] / total_win * 100, 1)
+                conc["top3_pct"] = round(sum(win_p[:3]) / total_win * 100, 1)
+        if loss_p:
+            conc["avg_loss"] = round(sum(loss_p) / len(loss_p), 0)
+
+        t3 = conc["top3_pct"]
+        wr = round(wins / closed * 100, 1) if closed else None
+        if t3 is not None and t3 >= 80:
+            rest = max(0, len(win_p) - 3)
+            tail = (f"其余 {rest} 笔都在磨" if rest > 0
+                    else f"而且总共就 {len(win_p)} 笔盈利，其余全是亏的")
+            conc["verdict"] = (f"收益高度集中：前 3 笔贡献了 {t3}% 的总盈利，{tail}。"
+                                f"这不是一个稳定策略，而是靠抓到了几波大行情")
+            conc["risk"] = "换个时间段可能就不灵了 —— 要确认那几笔是信号抓到的，还是运气撞上的"
+        elif t3 is not None and t3 >= 55:
+            conc["verdict"] = f"收益还算均匀：前 3 笔贡献 {t3}%，其余交易也有贡献"
+            conc["risk"] = "收益主要来自少数几笔，但分布可以接受"
+        elif t3 is not None:
+            conc["verdict"] = f"收益分布均匀：前 3 笔只占 {t3}%，说明多笔都能赚到"
+            conc["risk"] = "这是好现象，策略的可靠性更高"
+
+        if wr is not None and wr < 45 and total_ret > 0:
+            conc["risk"] += (f"；注意胜率只有 {wr}%，赚钱靠的是盈亏比不是命中率 —— "
+                              f"一旦连续几笔止损没扛住，回撤会很难受")
+
+        if conc["avg_win"] and conc["avg_loss"]:
+            pf = abs(conc["avg_win"] / conc["avg_loss"]) if conc["avg_loss"] else 0
+            conc["profit_factor"] = round(pf, 2)
+
     return {
         "final": round(final, 0),
         "ret": round(total_ret * 100, 1),
+        "concentration": conc,
         "annual": round(annual * 100, 1),
         "dd": round(mdd * 100, 1),
         "sharpe": round(sharpe, 2),
@@ -629,6 +672,10 @@ def max_drawdown(df):
 
 # ---------- 4.5 关键价位 ----------
 def key_levels(df):
+    _need_k = ("ma20", "ma60", "boll_up")
+    _miss_k = [c for c in _need_k if c not in df.columns]
+    if _miss_k:
+        return {"ok": False, "error": f"数据缺指标列：{', '.join(_miss_k)}"}
     r = df.iloc[-1]
     close = float(r["close"])
 
@@ -773,6 +820,12 @@ def trade_plan(df, capital=100000.0, risk_pct=2.0, atr_mult=1.5, hold_days=10):
     设计原则：**不预测涨跌**。只回答「如果错了亏多少、赚能赚多少、该买多少股」。
     历史验证用「过去处在相似位置时，同样止损与目标谁先被打到」来统计。
     """
+    # 指标列缺失时给出人话错误，而不是 KeyError
+    _need = ("atr", "ma20", "ma60", "boll_up")
+    _miss = [c for c in _need if c not in df.columns]
+    if _miss:
+        return {"ok": False,
+                "error": f"数据还没算指标（缺 {', '.join(_miss)}），请先刷新数据再生成计划"}
     if df is None or len(df) < 80:
         return {"ok": False, "error": "数据不足（至少 80 根日线）"}
     r = df.iloc[-1]

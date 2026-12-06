@@ -55,6 +55,30 @@ import blindtest as bt
 
 app = Flask(__name__)
 
+
+# ── 全局错误处理：把技术异常翻译成人话 ──
+@app.errorhandler(Exception)
+def humanize_error(e):
+    """所有接口的兜底：不让 Flask 默认的 HTML 错误页和技术堆栈抛给用户"""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    try:
+        import errors as E
+        r = E.wrap_result(e, request.path)
+    except Exception:
+        r = {"ok": False, "error": f"出错了：{type(e).__name__}",
+             "detail": str(e)[:200], "hint": "告诉我这个错误，我来定位"}
+    # 服务端留完整堆栈，便于排查
+    try:
+        import traceback
+        print(f"[ERROR] {request.method} {request.path} → {type(e).__name__}: {str(e)[:300]}")
+        traceback.print_exc()
+    except Exception:
+        pass
+    return jsonify(r), 200
+
+
 BASE_DIR = config.BASE_DIR
 CACHE_DIR = config.CACHE_DIR
 
@@ -189,6 +213,7 @@ def build_analysis(code, strategy="ma", years=DEFAULT_YEARS, force=False, tail_n
             "win_rate": bt["win_rate"], "bench": bt["bench"], "excess": bt["excess"],
             "range": bt["range"], "bars": bt["bars"],
             "no_cash_skips": bt["no_cash_skips"],
+            "concentration": bt.get("concentration"),
             "trades": bt["trades"],
             "equity": bt["equity"][::5],
             "bench_equity": bt["bench_equity"][::5],
@@ -1730,6 +1755,48 @@ def api_notify_schedule_delete():
                         "msg": "已取消定时推送" if r.returncode == 0 else (r.stderr or "")[:160]})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+
+
+# ---------------- 关键位提醒 ----------------
+@app.route("/api/alerts")
+def api_alerts():
+    """检查所有持仓是否触及关键位（止损/减仓/压力）"""
+    import alerts as AL
+    import quant as quant_mod
+
+    def provider(code):
+        df = prepare(code)
+        lv = quant_mod.key_levels(df) or {}
+        # 止损/目标在 trade_plan 里；压力/支撑在 key_levels 里
+        plan = {}
+        try:
+            plan = quant_mod.trade_plan(df, 100000, 2.0) or {}
+        except Exception:
+            pass
+        res = (lv.get("resistance") or [{}])
+        sup = (lv.get("support") or [{}])
+        levels = {
+            "stop": (plan.get("stop") or {}).get("price"),
+            "reduce": (plan.get("primary_target") or {}).get("price"),
+            "pressure": res[0].get("price") if res else None,
+            "support": sup[0].get("price") if sup else None,
+        }
+        rating = ""
+        try:
+            sc, act, _ = quant_mod.gen_signal(df)
+            rating = act
+        except Exception:
+            pass
+        return df, levels, rating
+
+    try:
+        r = AL.check_all(provider)
+        r["markdown"] = AL.to_markdown(r)
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
 
 
 @app.route("/api/status")
