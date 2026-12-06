@@ -3431,7 +3431,7 @@ let scTech = {};
 function initTools(t) {
   if (t === 'formula') loadFormulaExamples();
   if (t === 'screen') loadScreenFields();
-  if (t === 'senti') { loadFollowBoard(); loadCommentBoard(); }
+  if (t === 'senti') { loadSentiAll(); }
   if (t === 'candle') loadCandleList();
   if (t === 'news') loadNews();
   if (t === 'debate') loadDebate();
@@ -3614,6 +3614,13 @@ async function runScreen() {
 }
 
 /* ── 人气指标 ── */
+
+/* 串行跑：先关注榜，再千股千评（避免两个同时操作同一容器互相覆盖） */
+async function loadSentiAll() {
+  try { await loadFollowBoard(); } catch (e) {}
+  try { await loadCommentBoard(); } catch (e) {}
+}
+
 async function loadFollowBoard() {
   const box = document.getElementById('sentiBoards');
   box.innerHTML = '<div class="card"><div class="muted">加载雪球关注榜…（约 30 秒）</div></div>';
@@ -9667,7 +9674,7 @@ function activateSub(sub) {
     setTimeout(() => chartDraw && chartDraw.resize(), 60);
   }
   if (sub === 'news') { if (!document.getElementById('newsVerdict').dataset.done) { document.getElementById('newsVerdict').dataset.done = '1'; loadNews(); } }
-  if (sub === 'senti') { if (!toolsLoaded.senti) { toolsLoaded.senti = true; loadFollowBoard(); loadCommentBoard(); } }
+  if (sub === 'senti') { if (!toolsLoaded.senti) { toolsLoaded.senti = true; loadSentiAll(); } }
   if (sub === 'debate') { if (!document.getElementById('debateVerdict').dataset.done) { document.getElementById('debateVerdict').dataset.done = '1'; loadDebate(); } }
   if (sub === 'holders') { if (!document.getElementById('holdVerdict').dataset.done) { document.getElementById('holdVerdict').dataset.done = '1'; loadHolders(); } }
   if (sub === 'chip') { loadChipPage(); }
