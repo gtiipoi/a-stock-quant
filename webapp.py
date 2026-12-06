@@ -652,23 +652,42 @@ def api_forecast20():
         score, action, reason = gen_signal(df)
         p = predict_price(df, days=days, code=code, method="momentum")
 
-        # 方向：技术评分（五档，避免"弱偏多"被显示成"震荡"）
-        if score >= 3:
-            direction, d_level = "看涨", "up"
-        elif score >= 1:
-            direction, d_level = "偏多", "up_weak"
-        elif score <= -3:
-            direction, d_level = "看跌", "down"
-        elif score <= -1:
-            direction, d_level = "偏空", "down_weak"
-        else:
-            direction, d_level = "震荡", "flat"
-
-        # 动量方向（外推斜率）
+        # ── 动量方向（外推斜率）──
         mom_up = (p.get("slope") or 0) > 0
         sig_up = score > 0
+        target = p.get("target")
+        cur = p.get("current")
+        target_up = (target is not None and cur is not None and target > cur)
         consistency = ("信号与趋势一致" if mom_up == sig_up else "信号与趋势背离")
         cons_level = "good" if mom_up == sig_up else "warn"
+
+        # ── 方向：技术信号 + 动量，两者都看，不再自相矛盾 ──
+        # 技术评分
+        if score >= 3:
+            tech_dir, tech_level = "看涨", "up"
+        elif score >= 1:
+            tech_dir, tech_level = "偏多", "up_weak"
+        elif score <= -3:
+            tech_dir, tech_level = "看跌", "down"
+        elif score <= -1:
+            tech_dir, tech_level = "偏空", "down_weak"
+        else:
+            tech_dir, tech_level = "震荡", "flat"
+
+        if mom_up == sig_up:
+            # 一致：直接用技术方向
+            direction, d_level = tech_dir, tech_level
+        else:
+            # 背离：标题必须说清，不能只写"看涨"然后目标价往下
+            if sig_up and not mom_up:
+                direction, d_level = "信号转强·趋势未跟", "up_weak"
+            elif (not sig_up) and mom_up:
+                direction, d_level = "趋势回暖·信号偏弱", "down_weak"
+            else:
+                direction, d_level = tech_dir, tech_level
+
+        # 目标价方向和技术方向是否一致（给前端提示）
+        target_conflict = (target_up != sig_up) if (target is not None) else False
 
         # 技术信号的分解（给用户看依据，来自 gen_signal 的 reason）
         factors = []
@@ -709,6 +728,8 @@ def api_forecast20():
             "score": score, "action": action, "reasons": reason,
             "factors": factors,
             "target": p["target"], "target_basis": f"动量外推（{p['days']} 个交易日）",
+            "target_up": target_up, "target_conflict": target_conflict,
+            "tech_direction": tech_dir, "tech_score": score,
             "band1": [p["lower"], p["upper"]],
             "band2": [p["lower2"], p["upper2"]],
             "vol": p["vol"],
