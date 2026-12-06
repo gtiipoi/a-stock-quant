@@ -191,10 +191,12 @@
     }
     .nav-head:hover{color:#d7dee8}
     .nav-group.active .nav-head{color:#2b7aee;font-weight:600}
+.nav-head:hover{background:#141b27}
     .nav-head .arw{font-size:9px;color:#3a4a63;transition:transform .15s}
-    .nav-group.active .nav-head .arw{transform:rotate(90deg);color:#2b7aee}
+    .nav-group.expanded .nav-head .arw{transform:rotate(90deg);color:#2b7aee}
+.nav-group.active:not(.expanded) .nav-head .arw{transform:rotate(0deg)}
     .nav-subs{display:none;padding:2px 0 6px}
-    .nav-group.active .nav-subs{display:block}
+    .nav-group.expanded .nav-subs{display:block}
     .nav-item{
       display:block;padding:7px 16px 7px 30px;font-size:12.5px;
       color:#7b8798;cursor:pointer;border-left:2px solid transparent;
@@ -749,13 +751,57 @@
   
 
 
-  <!-- ============ 学习与知识 ============ -->
+
+  <!-- ============ 数据源健康 ============ -->
+  <div id="tab-health" style="display:none">
+    <div class="card">
+      <h3>数据源健康 <span id="hlTag">检测 9 个数据源</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <button onclick="loadHealth(true)">重新检测</button>
+        <span class="muted" id="hlMsg" style="align-self:center">点按钮开始检测（约 20 秒）</span>
+      </div>
+      <div id="hlBox"></div>
+    </div>
+  </div>
+
+  <!-- ============ 持仓成本 ============ -->
+  <div id="tab-cost" style="display:none">
+    <div class="card">
+      <h3>持仓成本 <span>费率：佣金万 0.86 · 印花千 1 · 过户万 0.1</span></h3>
+      <div id="costBox"></div>
+    </div>
+    <div class="card">
+      <h3>费用计算器 <span>算一笔交易要花多少</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <input id="calcAmount" placeholder="成交金额（元），如 100000" style="width:220px">
+        <select id="calcSide" style="padding:7px 10px">
+          <option value="buy">买入</option>
+          <option value="sell">卖出</option>
+        </select>
+        <button onclick="calcFee()">算一下</button>
+      </div>
+      <div id="calcBox"></div>
+    </div>
+    <div class="card" id="costHistCard" style="display:none">
+      <h3>历史交易成本 <span>从交易日志统计</span></h3>
+      <div id="costHist"></div>
+    </div>
+  </div>
+
+  <!-- ============ 学习 · 每日一句 ============ -->
   <div id="tab-learn" style="display:none">
     <div class="card" id="kbQuoteBox">
       <h3>每日一句 <span>投资大师怎么说</span></h3>
       <div id="kbQuote" class="muted">加载中…</div>
     </div>
+    <div class="card">
+      <h3>知识库概览 <span>这里有这些内容</span></h3>
+      <div id="kbOverview" class="muted">加载中…</div>
+    </div>
+  </div>
 
+  <!-- ============ 学习 · 交易策略 ============ -->
+  <div id="tab-kbstrat" style="display:none">
     <div class="card">
       <h3>交易策略 <span id="kbStratTag"></span></h3>
       <div class="bar" style="margin-bottom:8px">
@@ -767,7 +813,10 @@
       </div>
       <div id="kbStrategies"></div>
     </div>
+  </div>
 
+  <!-- ============ 学习 · 金融术语 ============ -->
+  <div id="tab-kbterm" style="display:none">
     <div class="card">
       <h3>金融术语 <span id="kbTermTag"></span></h3>
       <div class="bar" style="margin-bottom:8px">
@@ -779,13 +828,19 @@
       </div>
       <div id="kbTerms"></div>
     </div>
+  </div>
 
+  <!-- ============ 学习 · 名人名言 ============ -->
+  <div id="tab-kbquote" style="display:none">
     <div class="card">
       <h3>名人名言 <span id="kbQuoteTag"></span></h3>
       <div class="bar" id="kbWhoBar" style="margin-bottom:8px"></div>
       <div id="kbQuotes"></div>
     </div>
+  </div>
 
+  <!-- ============ 学习 · 网站导航 ============ -->
+  <div id="tab-kbsite" style="display:none">
     <div class="card">
       <h3>好网站导航 <span>点标题直接跳</span></h3>
       <div class="bar" id="kbSiteCatBar" style="margin-bottom:10px"></div>
@@ -1977,9 +2032,7 @@ window.addEventListener('resize', () => { if (chartBig) chartBig.resize(); });
 function renderMainChart(d) {
   state.lastAnalyze = d;          // 图层要用
   // 末尾补 25% 空点：让最后一根K线落在画面 80% 处，右边留白方便看趋势/画线
-  // 补 40% 空点：数据里就有空白，但初始视图只显示到最后一根（看起来铺满）
-  // 用户主动拖动滑块向右，才会露出右边的空白区
-  const PAD = Math.round((d.dates || []).length * 0.40);
+  const PAD = 0;   // 原图不补点、不留白，K线铺满；留白只在大图弹窗里做
   const padNull = (n) => Array(n).fill(null);
   const padDash = (n) => Array(n).fill('-');   // candlestick 不支持 null，用 '-'
   const dates = d.dates.concat(Array(PAD).fill(''));
@@ -2010,10 +2063,6 @@ function renderMainChart(d) {
     });
   }
 
-  // 最后一根有数据的K线在补点后的百分比位置
-  const totalLen = dates.length;
-  const lastPos = totalLen > 0 ? ((d.dates.length - 0.5) / totalLen) * 100 : 100;
-
   chartMain.setOption({
     backgroundColor: 'transparent',
     animation: false,
@@ -2036,10 +2085,8 @@ function renderMainChart(d) {
       { scale: true, gridIndex: 2, splitNumber: 2, splitLine: { lineStyle: { color: '#1d2636' } }, axisLabel: { color: '#8b98ac', fontSize: 10 } }
     ],
     dataZoom: [
-      // 初始视图：只显示到最后一根（end = lastPos），看起来铺满
-      // 右边的空白点在数据里存在，拖滑块才看得到
-      { type: 'inside', xAxisIndex: [0, 1, 2], start: Math.max(0, lastPos - 32), end: lastPos },
-      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 16, start: Math.max(0, lastPos - 32), end: lastPos, borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
+      { type: 'inside', xAxisIndex: [0, 1, 2], start: 55, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 16, start: 55, end: 100, borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
     ],
     series: [
       { name: 'K线', type: 'candlestick', data: kline, xAxisIndex: 0, yAxisIndex: 0,
@@ -3388,17 +3435,160 @@ function renderChipFund(f) {
 
 
 
+
+/* ================= 数据源健康 ================= */
+async function loadHealth(force) {
+  const box = document.getElementById('hlBox');
+  const msg = document.getElementById('hlMsg');
+  const tag = document.getElementById('hlTag');
+  box.innerHTML = '<div class="muted">检测中…9 个数据源都要真实请求一次，约 20~40 秒</div>';
+  msg.textContent = '检测中…';
+  try {
+    const d = await jget('/api/health/sources' + (force ? '?force=1' : ''), 300000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; msg.textContent = ''; return; }
+
+    msg.textContent = `检测于 ${d.checked_at}${d.cached ? '（缓存，5分钟内）' : ''}`;
+    tag.textContent = `${d.healthy}/${d.total} 正常`;
+
+    const color = d.broken === 0 ? '#4ade80' : d.broken <= 2 ? '#fbbf24' : '#f87171';
+    let html = `<div style="padding:10px 12px;border:1px solid ${color}44;background:${color}11;border-radius:8px;margin-bottom:10px">
+      <span style="color:${color};font-weight:600">${d.verdict}</span></div>`;
+
+    // 按类别分组
+    const byCat = {};
+    d.items.forEach(x => { (byCat[x.category] = byCat[x.category] || []).push(x); });
+
+    Object.entries(byCat).forEach(([cat, items]) => {
+      html += `<div style="margin-bottom:12px">
+        <div style="font-size:12px;color:#2b7aee;font-weight:600;margin-bottom:6px">${cat}</div>`;
+      items.forEach(x => {
+        const c = x.ok ? '#4ade80' : '#f87171';
+        const speedColor = x.ms > 5000 ? '#fbbf24' : x.ms > 2000 ? '#8b98ac' : '#4ade80';
+        html += `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dashed #232d3f;font-size:12.5px">
+          <span style="color:${c};width:14px">${x.ok ? '●' : '✕'}</span>
+          <span style="flex:1;color:#d7dee8">${x.name}</span>
+          <span style="color:${speedColor};font-size:11.5px;width:60px;text-align:right">${x.ms > 0 ? x.ms + ' ms' : '—'}</span>
+          <span class="muted" style="width:110px;text-align:right;font-size:11px">${x.detail || ''}</span>
+        </div>
+        ${x.error ? `<div style="font-size:11px;color:#f87171;padding:2px 0 4px 24px">${x.error}</div>` : ''}`;
+      });
+      html += '</div>';
+    });
+
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = `<div style="color:#f87171">${e.message}</div>`;
+    msg.textContent = '';
+  }
+}
+
+/* ================= 持仓成本 ================= */
+async function loadCost() {
+  const box = document.getElementById('costBox');
+  box.innerHTML = '<div class="muted">计算中…</div>';
+  try {
+    const d = await jget('/api/cost/summary', 200000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    if (!d.available) { box.innerHTML = `<div class="muted">${d.note}</div>`; return; }
+
+    let html = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px">
+      <div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">
+        <div class="muted" style="font-size:11px">持仓市值</div>
+        <div style="font-size:18px;color:#e3e9f2">${d.total_value.toLocaleString()}</div></div>
+      <div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">
+        <div class="muted" style="font-size:11px">清仓成本</div>
+        <div style="font-size:18px;color:#fbbf24">${d.if_sell_all_cost}</div></div>
+      <div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">
+        <div class="muted" style="font-size:11px">清仓后净得</div>
+        <div style="font-size:18px;color:#4ade80">${d.net_after_sell.toLocaleString()}</div></div>
+      <div style="padding:10px;background:#161d2b;border:1px solid #232d3f;border-radius:8px">
+        <div class="muted" style="font-size:11px">买卖一次</div>
+        <div style="font-size:18px;color:#8b98ac">${d.rates.round_trip}</div></div>
+    </div>`;
+
+    html += `<div class="reason" style="margin-bottom:12px">${d.verdict}</div>`;
+
+    // 明细表
+    html += `<div class="tblwrap"><table><thead><tr>
+      <th>代码</th><th>名称</th><th>股数</th><th>成本</th><th>现价</th>
+      <th>市值</th><th>保本价</th><th>距保本</th><th>买入费</th><th>卖出费</th>
+    </tr></thead><tbody>`;
+    d.items.forEach(x => {
+      const gapColor = (x.gap_to_breakeven || 0) > 0 ? '#4ade80' : '#8b98ac';
+      html += `<tr>
+        <td>${x.code}</td><td>${x.name}</td><td>${x.shares}</td>
+        <td>${x.cost}</td><td>${x.price}</td>
+        <td>${x.value.toLocaleString()}</td>
+        <td style="color:#fbbf24">${x.breakeven}</td>
+        <td style="color:${gapColor}">${x.gap_to_breakeven > 0 ? '+' : ''}${x.gap_to_breakeven}%</td>
+        <td class="muted">${x.buy_fee.total}</td>
+        <td class="muted">${x.sell_fee.total}</td>
+      </tr>`;
+    });
+    html += '</tbody></table></div>';
+
+    html += `<div class="muted" style="margin-top:8px;font-size:11.5px">
+      买入费 = 佣金（万0.86，最低5元）+ 过户费（万0.1）；卖出费额外加印花税（千1）。
+      保本价 = 卖出后刚好不亏本的价格（已含全部费用）。
+    </div>`;
+
+    box.innerHTML = html;
+
+    // 历史成本
+    if (d.history && d.history.available) {
+      const h = d.history;
+      document.getElementById('costHistCard').style.display = 'block';
+      document.getElementById('costHist').innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
+          <div><div class="muted" style="font-size:11px">交易笔数</div>
+            <div style="font-size:16px">${h.count}（买${h.buy}/卖${h.sell}）</div></div>
+          <div><div class="muted" style="font-size:11px">累计成交额</div>
+            <div style="font-size:16px">${h.total_amount.toLocaleString()}</div></div>
+          <div><div class="muted" style="font-size:11px">佣金合计</div>
+            <div style="font-size:16px;color:#fbbf24">${h.commission}</div></div>
+          <div><div class="muted" style="font-size:11px">印花税合计</div>
+            <div style="font-size:16px;color:#f87171">${h.stamp}</div></div>
+          <div><div class="muted" style="font-size:11px">过户费合计</div>
+            <div style="font-size:16px">${h.transfer}</div></div>
+          <div><div class="muted" style="font-size:11px">总成本</div>
+            <div style="font-size:16px;color:#ff9f43;font-weight:600">${h.total}</div></div>
+        </div>
+        <div class="muted" style="margin-top:8px;font-size:11.5px">
+          占总成交额 ${h.pct_of_amount}%
+        </div>`;
+    }
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+async function calcFee() {
+  const box = document.getElementById('calcBox');
+  const amt = document.getElementById('calcAmount').value;
+  const side = document.getElementById('calcSide').value;
+  if (!amt || +amt <= 0) { box.innerHTML = '<div class="muted">输入成交金额</div>'; return; }
+  try {
+    const d = await jget(`/api/cost/calc?amount=${encodeURIComponent(amt)}&side=${side}`, 60000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    box.innerHTML = `<div style="font-size:12.5px;line-height:2">
+      <div>佣金 <b style="color:#fbbf24">${d.commission}</b>　
+           印花税 <b style="color:#f87171">${d.stamp}</b>　
+           过户费 <b>${d.transfer}</b></div>
+      <div style="font-size:15px;margin-top:4px">合计 <b style="color:#ff9f43">${d.total}</b> 元
+        <span class="muted">（占成交额 ${d.rate}%）</span></div>
+    </div>`;
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
 /* ================= 学习与知识 ================= */
 let kbLoaded = false;
 
-async function initKb() {
+async function initKbQuote() {
   if (kbLoaded) return;
   kbLoaded = true;
 
   // 每日一句
   try {
     const q = await jget('/api/knowledge/daily', 30000);
-    if (q.ok) {
+    if (q.ok && document.getElementById('kbQuote')) {
       document.getElementById('kbQuote').innerHTML =
         `<div style="font-size:15px;line-height:1.9;color:#e3e9f2">「${q.quote.text}」</div>
          <div class="muted" style="margin-top:6px">—— ${q.quote.who}
@@ -3407,10 +3597,34 @@ async function initKb() {
     }
   } catch (e) {}
 
-  loadKbStrategies();
-  loadKbTerms();
-  loadKbQuotes();
-  loadKbSites();
+  // 概览
+  try {
+    const o = await jget('/api/knowledge/overview', 30000);
+    if (o.ok && document.getElementById('kbOverview')) {
+      document.getElementById('kbOverview').innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:6px">
+          <a href="#learn/kbstrat" onclick="switchTab('kbstrat');return false;"
+             style="padding:12px;background:#161d2b;border:1px solid #232d3f;border-radius:8px;text-decoration:none">
+            <div style="font-size:20px;color:#2b7aee;font-weight:bold">${o.strategies}</div>
+            <div style="font-size:12px;color:#8b98ac;margin-top:2px">交易策略 →</div></a>
+          <a href="#learn/kbterm" onclick="switchTab('kbterm');return false;"
+             style="padding:12px;background:#161d2b;border:1px solid #232d3f;border-radius:8px;text-decoration:none">
+            <div style="font-size:20px;color:#4ade80;font-weight:bold">${o.terms}</div>
+            <div style="font-size:12px;color:#8b98ac;margin-top:2px">金融术语 →</div></a>
+          <a href="#learn/kbquote" onclick="switchTab('kbquote');return false;"
+             style="padding:12px;background:#161d2b;border:1px solid #232d3f;border-radius:8px;text-decoration:none">
+            <div style="font-size:20px;color:#fbbf24;font-weight:bold">${o.quotes}</div>
+            <div style="font-size:12px;color:#8b98ac;margin-top:2px">名人名言 →</div></a>
+          <a href="#learn/kbsite" onclick="switchTab('kbsite');return false;"
+             style="padding:12px;background:#161d2b;border:1px solid #232d3f;border-radius:8px;text-decoration:none">
+            <div style="font-size:20px;color:#a78bfa;font-weight:bold">${o.sites}</div>
+            <div style="font-size:12px;color:#8b98ac;margin-top:2px">网站导航 →</div></a>
+        </div>
+        <div style="font-size:11.5px;color:#6b7688;margin-top:10px">
+          左侧「学习」下面分成了 5 个页面，点进去看具体内容，不用一直往下滚。
+        </div>`;
+    }
+  } catch (e) {}
 }
 
 async function loadKbStrategies() {
@@ -5644,6 +5858,7 @@ var GROUPS = {
       { id: 'watch', label: '自选股' },
       { id: 'corr', label: '相关性分析' },
       { id: 'journal', label: '交易日志' },
+      { id: 'cost', label: '持仓成本' },
       { id: 'import', label: '导入导出' },
       { id: 'push', label: '推送设置' },
     ],
@@ -5697,12 +5912,17 @@ var GROUPS = {
     subs: [
       { id: 'summary', label: '一页总结' },
       { id: 'company', label: '公司资料' },
+      { id: 'health', label: '数据源健康' },
     ],
   },
   learn: {
     label: '学习',
     subs: [
-      { id: 'learn', label: '知识库' },
+      { id: 'learn', label: '每日一句' },
+      { id: 'kbstrat', label: '交易策略' },
+      { id: 'kbterm', label: '金融术语' },
+      { id: 'kbquote', label: '名人名言' },
+      { id: 'kbsite', label: '网站导航' },
     ],
   },
 };
@@ -5727,7 +5947,13 @@ function activateSub(sub) {
   if (sub === 'capital') { if (!document.getElementById('capPanels').dataset.done) { document.getElementById('capPanels').dataset.done = '1'; loadCapital(); } }
   if (sub === 'corporate') { }
   if (sub === 'calendar') { if (!document.getElementById('finBox').dataset.done) { document.getElementById('finBox').dataset.done = '1'; loadFinCalendar(); } }
-  if (sub === 'learn') { initKb(); }
+  if (sub === 'health') { if (!document.getElementById('hlBox').dataset.done) { document.getElementById('hlBox').dataset.done = '1'; loadHealth(); } }
+  if (sub === 'cost') { if (!document.getElementById('costBox').dataset.done) { document.getElementById('costBox').dataset.done = '1'; loadCost(); } }
+  if (sub === 'learn') { initKbQuote(); }
+  if (sub === 'kbstrat') { if (!document.getElementById('kbStrategies').dataset.done) { document.getElementById('kbStrategies').dataset.done = '1'; loadKbStrategies(); } }
+  if (sub === 'kbterm') { if (!document.getElementById('kbTerms').dataset.done) { document.getElementById('kbTerms').dataset.done = '1'; loadKbTerms(); } }
+  if (sub === 'kbquote') { if (!document.getElementById('kbQuotes').dataset.done) { document.getElementById('kbQuotes').dataset.done = '1'; loadKbQuotes(); } }
+  if (sub === 'kbsite') { if (!document.getElementById('kbSites').dataset.done) { document.getElementById('kbSites').dataset.done = '1'; loadKbSites(); } }
   if (sub === 'single') {
     setTimeout(() => [chartMain, chartEq, chartPat, chartMin].forEach(c => c && c.resize()), 60);
   }
@@ -5843,18 +6069,34 @@ function switchTab(t) {
 }
 
 /* 渲染侧边栏目录 */
+// 记录哪些组被用户手动收起了（不影响高亮，只影响展开）
+let navCollapsed = {};
+
+function toggleGroup(k) {
+  if (curGroup === k) {
+    // 点当前组：切换收起 / 展开
+    navCollapsed[k] = !navCollapsed[k];
+    renderSideNav();
+  } else {
+    // 点别的组：切过去并展开
+    navCollapsed[k] = false;
+    switchTab(k);
+  }
+}
+
 function renderSideNav() {
   const nav = document.getElementById('sideNav');
   if (!nav) return;
   nav.innerHTML = Object.entries(GROUPS).map(([k, g]) => {
     const gActive = (k === curGroup);
+    const expanded = gActive && !navCollapsed[k];   // 只有当前组且没被收起才展开
     const subs = g.subs.map(x => {
       const on = gActive && x.id === curSub;
       return `<a class="nav-item${on ? ' active' : ''}" data-sub="${x.id}"
                 onclick="subTab('${x.id}')">${x.label}</a>`;
     }).join('');
-    return `<div class="nav-group${gActive ? ' active' : ''}" data-g="${k}">
-      <div class="nav-head" onclick="switchTab('${k}')">
+    return `<div class="nav-group${gActive ? ' active' : ''}${expanded ? ' expanded' : ''}" data-g="${k}">
+      <div class="nav-head" onclick="toggleGroup('${k}')" title="${expanded ? '点击收起' : '点击展开'}">
         <span>${g.label}</span><span class="arw">▶</span>
       </div>
       <div class="nav-subs">${subs}</div>

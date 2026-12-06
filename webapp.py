@@ -2200,6 +2200,40 @@ def api_kb_sites():
         return jsonify({"ok": False, "error": str(e)[:160]})
 
 
+
+
+# ---------------- 数据源健康 ----------------
+@app.route("/api/health/sources")
+def api_health_sources():
+    import health as H
+    try:
+        return jsonify(H.check_all(force=request.args.get("force") == "1"))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
+# ---------------- 持仓成本统计 ----------------
+@app.route("/api/cost/summary")
+def api_cost_summary():
+    import cost as C
+    try:
+        return jsonify(C.summary())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
+@app.route("/api/cost/calc")
+def api_cost_calc():
+    """单笔费用计算器"""
+    import cost as C
+    try:
+        amt = float(request.args.get("amount", 0))
+        side = request.args.get("side", "buy")
+        return jsonify({"ok": True, **C._fee(amt, side)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
