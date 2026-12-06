@@ -2234,6 +2234,63 @@ def api_cost_calc():
         return jsonify({"ok": False, "error": str(e)[:160]})
 
 
+
+
+# ---------------- AI 助手 ----------------
+@app.route("/api/ai/status")
+def api_ai_status():
+    import ai as AI
+    try:
+        return jsonify(AI.status())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
+@app.route("/api/ai/config", methods=["POST", "GET"])
+def api_ai_config():
+    import ai as AI
+    if request.method == "GET":
+        return jsonify(AI.status())
+    d = request.get_json(silent=True) or {}
+    try:
+        return jsonify(AI.save_cfg(
+            provider=d.get("provider"),
+            api_key=d.get("api_key"),
+            model=d.get("model"),
+            base=d.get("base"),
+        ))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
+@app.route("/api/ai/chat", methods=["POST"])
+def api_ai_chat():
+    import ai as AI
+    d = request.get_json(silent=True) or {}
+    msg = (d.get("message") or "").strip()
+    if not msg:
+        return jsonify({"ok": False, "error": "空消息"})
+    try:
+        return jsonify(AI.chat(msg))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:300]})
+
+
+@app.route("/api/ai/history")
+def api_ai_history():
+    import ai as AI
+    try:
+        return jsonify({"ok": True, "messages": AI._load_hist()})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/ai/clear", methods=["POST"])
+def api_ai_clear():
+    import ai as AI
+    return jsonify(AI.clear_history())
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""

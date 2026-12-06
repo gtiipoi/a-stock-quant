@@ -230,7 +230,47 @@
       .nav-item{padding:8px 2px 8px 14px;font-size:12.5px}
       .wrap{padding:12px 12px 40px;max-width:none}
     }
-  </style>
+  
+  /* ===== AI 助手 ===== */
+  #aiFab{position:fixed;right:24px;bottom:24px;width:52px;height:52px;border-radius:50%;
+    background:linear-gradient(135deg,#2b7aee,#6d5ef0);color:#fff;border:none;cursor:pointer;
+    box-shadow:0 6px 22px rgba(43,122,238,.45);font-size:22px;z-index:9000;transition:.2s;
+    display:flex;align-items:center;justify-content:center}
+  #aiFab:hover{transform:scale(1.08);box-shadow:0 8px 28px rgba(43,122,238,.6)}
+  #aiPanel{position:fixed;right:24px;bottom:88px;width:420px;height:600px;max-height:calc(100vh - 130px);
+    background:#0f1520;border:1px solid #232d3f;border-radius:14px;z-index:9001;
+    display:none;flex-direction:column;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,.6)}
+  #aiPanel.open{display:flex}
+  .ai-head{padding:11px 14px;border-bottom:1px solid #232d3f;display:flex;align-items:center;gap:8px;
+    background:#121a27}
+  .ai-head b{font-size:13px;color:#e3e9f2}
+  .ai-head .st{font-size:10.5px;color:#8b98ac}
+  .ai-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+  .ai-msg{max-width:88%;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.75;
+    word-break:break-word;white-space:pre-wrap}
+  .ai-msg.user{align-self:flex-end;background:#2b7aee;color:#fff}
+  .ai-msg.bot{align-self:flex-start;background:#161d2b;color:#d7dee8;border:1px solid #232d3f}
+  .ai-msg.sys{align-self:center;background:#1a2233;color:#8b98ac;font-size:11px;padding:5px 10px}
+  .ai-msg .tool{display:block;margin-top:5px;padding-top:5px;border-top:1px dashed #2a3444;
+    font-size:10.5px;color:#6b7688}
+  .ai-input{padding:10px;border-top:1px solid #232d3f;display:flex;gap:8px;background:#121a27}
+  .ai-input textarea{flex:1;resize:none;height:44px;padding:9px;background:#0b111a;
+    border:1px solid #232d3f;border-radius:8px;color:#d7dee8;font-size:12.5px;
+    font-family:inherit;outline:none}
+  .ai-input textarea:focus{border-color:#2b7aee}
+  .ai-input button{padding:0 16px;background:#2b7aee;color:#fff;border:none;border-radius:8px;
+    cursor:pointer;font-size:12.5px}
+  .ai-input button:disabled{opacity:.5;cursor:not-allowed}
+  .ai-cfg{padding:14px;font-size:12px;color:#8b98ac;line-height:1.9}
+  .ai-cfg input,.ai-cfg select{width:100%;padding:8px;margin:4px 0 8px;background:#0b111a;
+    border:1px solid #232d3f;border-radius:6px;color:#d7dee8;font-size:12px;outline:none}
+  .ai-cfg button{width:100%;padding:9px;background:#2b7aee;color:#fff;border:none;
+    border-radius:7px;cursor:pointer;font-size:12.5px;margin-top:4px}
+  .ai-quick{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
+  .ai-quick button{padding:4px 10px;font-size:11px;background:#161d2b;color:#8b98ac;
+    border:1px solid #232d3f;border-radius:14px;cursor:pointer}
+  .ai-quick button:hover{color:#2b7aee;border-color:#2b7aee}
+</style>
 </head>
 <body>
 <aside class="sidebar" id="sidebar">
@@ -3436,6 +3476,197 @@ function renderChipFund(f) {
 
 
 
+
+/* ================= AI 助手 ================= */
+let aiBusy = false;
+let aiConfigured = false;
+
+function toggleAi() {
+  const p = document.getElementById('aiPanel');
+  p.classList.toggle('open');
+  if (p.classList.contains('open')) {
+    aiBoot();
+    setTimeout(() => document.getElementById('aiInput').focus(), 100);
+  }
+}
+
+async function aiBoot() {
+  const st = document.getElementById('aiStatus');
+  const box = document.getElementById('aiMsgs');
+  try {
+    const d = await jget('/api/ai/status', 30000);
+    aiConfigured = !!d.configured;
+    if (d.configured) {
+      st.textContent = `${d.presets[d.provider] || d.provider} · ${d.model}`;
+      st.style.color = '#4ade80';
+      if (!box.dataset.loaded) {
+        box.dataset.loaded = '1';
+        // 加载历史
+        try {
+          const h = await jget('/api/ai/history', 30000);
+          (h.messages || []).forEach(m => {
+            if (m.role === 'user' || m.role === 'assistant') {
+              addAiMsg(m.role === 'user' ? 'user' : 'bot', m.content);
+            }
+          });
+          if ((h.messages || []).length) addAiMsg('sys', '—— 以上是之前的对话 ——');
+        } catch (e) {}
+        if (box.children.length === 0) {
+          addAiMsg('bot', '你好。我能帮你：\n· 分析某只票（技术面/筹码/财务）\n· 查持仓盈亏、到价提醒\n· 加自选、切页面\n\n直接说就行，比如「宇晶股份现在怎么样」。');
+        }
+      }
+    } else {
+      st.textContent = '未配置';
+      st.style.color = '#fbbf24';
+      aiShowCfg();
+    }
+  } catch (e) {
+    st.textContent = '连不上';
+    st.style.color = '#f87171';
+  }
+}
+
+function aiShowCfg() {
+  const box = document.getElementById('aiMsgs');
+  box.innerHTML = `
+    <div class="ai-cfg">
+      <div style="color:#e3e9f2;font-size:13px;margin-bottom:8px">配置 AI 助手</div>
+      填一个支持 function calling 的 API Key，就能让我帮你操作这个工具。<br><br>
+      <label style="font-size:11px">服务商</label>
+      <select id="aiProvider" onchange="aiProviderChange()">
+        <option value="deepseek">DeepSeek（推荐，便宜）</option>
+        <option value="zhipu">智谱 GLM（有免费额度）</option>
+        <option value="moonshot">月之暗面 Kimi</option>
+        <option value="openai">OpenAI</option>
+      </select>
+      <label style="font-size:11px">API Key</label>
+      <input id="aiKey" type="password" placeholder="sk-...">
+      <label style="font-size:11px">模型（可留空用默认）</label>
+      <input id="aiModel" placeholder="deepseek-chat">
+      <button onclick="aiSaveCfg()">保存并测试</button>
+      <div style="margin-top:10px;font-size:11px;color:#6b7688;line-height:1.8">
+        · DeepSeek：platform.deepseek.com → API Keys<br>
+        · 智谱：open.bigmodel.cn → API Keys<br>
+        · Key 只存在本机 ai.json，不上传
+      </div>
+    </div>`;
+}
+
+function aiProviderChange() {
+  const map = { deepseek: 'deepseek-chat', zhipu: 'glm-4-flash', moonshot: 'moonshot-v1-8k', openai: 'gpt-4o-mini' };
+  document.getElementById('aiModel').placeholder = map[document.getElementById('aiProvider').value] || '';
+}
+
+async function aiSaveCfg() {
+  const provider = document.getElementById('aiProvider').value;
+  const key = document.getElementById('aiKey').value.trim();
+  const model = document.getElementById('aiModel').value.trim();
+  if (!key) { alert('填一下 API Key'); return; }
+  try {
+    const r = await fetch('/api/ai/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, api_key: key, model: model || null })
+    });
+    const d = await r.json();
+    if (d.ok) {
+      document.getElementById('aiMsgs').innerHTML = '';
+      document.getElementById('aiMsgs').dataset.loaded = '';
+      aiBoot();
+    } else {
+      alert('保存失败：' + (d.error || ''));
+    }
+  } catch (e) { alert('保存失败：' + e.message); }
+}
+
+async function aiClear() {
+  if (!confirm('清空对话记录？')) return;
+  try {
+    await fetch('/api/ai/clear', { method: 'POST' });
+    document.getElementById('aiMsgs').innerHTML = '';
+    document.getElementById('aiMsgs').dataset.loaded = '';
+    addAiMsg('sys', '对话已清空');
+  } catch (e) {}
+}
+
+function addAiMsg(who, text, tools) {
+  const box = document.getElementById('aiMsgs');
+  const div = document.createElement('div');
+  div.className = 'ai-msg ' + who;
+  div.textContent = text;
+  if (tools && tools.length) {
+    const t = document.createElement('span');
+    t.className = 'tool';
+    t.textContent = '用了：' + tools.join(' / ');
+    div.appendChild(t);
+  }
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+function aiAsk(text) {
+  document.getElementById('aiInput').value = text;
+  sendAi();
+}
+
+async function sendAi() {
+  if (aiBusy) return;
+  const input = document.getElementById('aiInput');
+  const msg = (input.value || '').trim();
+  if (!msg) return;
+  if (!aiConfigured) { aiShowCfg(); return; }
+
+  input.value = '';
+  addAiMsg('user', msg);
+  aiBusy = true;
+  document.getElementById('aiSend').disabled = true;
+
+  const wait = addAiMsg('bot', '思考中…');
+
+  try {
+    const r = await fetch('/api/ai/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg })
+    });
+    const d = await r.json();
+    wait.remove();
+
+    if (!d.ok) {
+      addAiMsg('bot', '出错了：' + (d.error || '未知错误'));
+    } else {
+      const tools = (d.tools_used || []).filter(Boolean);
+      addAiMsg('bot', d.answer || '（没有回复）', tools);
+      // 处理动作
+      (d.actions || []).forEach(a => {
+        if (a.tool === 'switch_page' && a.result && a.result.ok) {
+          try {
+            if (a.result.sub) switchTab(a.result.sub);
+            else if (a.result.group) switchTab(a.result.group);
+          } catch (e) {}
+        }
+        if (a.tool === 'add_watch' && a.result && a.result.ok) {
+          try {
+            const w = getWatch();
+            if (!w.includes(a.result.code)) { w.push(a.result.code); setWatch(w); }
+            if (typeof renderWatch === 'function') renderWatch();
+          } catch (e) {}
+        }
+        if (a.tool === 'set_code' && a.result && a.result.ok) {
+          const el = document.getElementById('code');
+          if (el) el.value = a.result.code;
+          try { if (typeof runAnalyze === 'function') runAnalyze(); } catch (e) {}
+        }
+      });
+    }
+  } catch (e) {
+    wait.remove();
+    addAiMsg('bot', '请求失败：' + e.message);
+  } finally {
+    aiBusy = false;
+    document.getElementById('aiSend').disabled = false;
+  }
+}
+
 /* ================= 数据源健康 ================= */
 async function loadHealth(force) {
   const box = document.getElementById('hlBox');
@@ -6129,6 +6360,14 @@ setTimeout(function initFromHash() {
     switchTab(target);   // 旧格式的单个子页 id
   }
 
+  // ?ai=1 自动打开 AI 助手面板
+  if (qp.get("ai") === "1") {
+    setTimeout(() => {
+      const p = document.getElementById('aiPanel');
+      if (p && !p.classList.contains('open')) toggleAi();
+    }, 2500);
+  }
+
   // ?bp=week 指定大图周期（配合 big=1）
   const bp = qp.get("bp");
   if (bp && ["day", "5day", "week", "month"].includes(bp)) {
@@ -6215,6 +6454,33 @@ setTimeout(function initFromHash() {
       </div>
       <div id="bigChart" style="flex:1;min-height:0"></div>
       <div class="muted" id="bigTip" style="padding:6px 16px;font-size:11px;border-top:1px solid #1b2330"></div>
+    </div>
+  </div>
+
+
+  <!-- ============ AI 助手 ============ -->
+  <button id="aiFab" onclick="toggleAi()" title="AI 助手（随时问）">💬</button>
+  <div id="aiPanel">
+    <div class="ai-head">
+      <b>AI 助手</b>
+      <span class="st" id="aiStatus">检查中…</span>
+      <span style="margin-left:auto;display:flex;gap:8px">
+        <a href="#" onclick="aiShowCfg();return false;" style="font-size:11px;color:#6b7688">设置</a>
+        <a href="#" onclick="aiClear();return false;" style="font-size:11px;color:#6b7688">清空</a>
+        <a href="#" onclick="toggleAi();return false;" style="font-size:14px;color:#8b98ac">✕</a>
+      </span>
+    </div>
+    <div class="ai-msgs" id="aiMsgs"></div>
+    <div class="ai-quick" id="aiQuick">
+      <button onclick="aiAsk('我持仓怎么样')">持仓怎么样</button>
+      <button onclick="aiAsk('有没有到价提醒')">有没有要处理的</button>
+      <button onclick="aiAsk('大盘现在什么情况')">大盘</button>
+      <button onclick="aiAsk('帮我看下宇晶股份')">看只票</button>
+    </div>
+    <div class="ai-input">
+      <textarea id="aiInput" placeholder="直接说，比如「茅台现在怎么样」「打开持仓」「把宁德加自选」"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAi();}"></textarea>
+      <button id="aiSend" onclick="sendAi()">发送</button>
     </div>
   </div>
 

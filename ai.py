@@ -1,0 +1,438 @@
+# -*- coding: utf-8 -*-
+"""
+ai.py —— 内嵌 AI 助手
+================================================================
+不是普通聊天机器人，是能操作这个工具的执行体：
+
+    用户：「把宇晶股份加到自选，跌到 25 块提醒我」
+    AI  ：调用 add_watch + set_alert 两个工具，然后回你一句「加好了」
+
+支持 function calling 的模型：
+    DeepSeek  deepseek-chat        https://api.deepseek.com/v1
+    智谱      glm-4-flash          https://open.bigmodel.cn/api/paas/v4
+    月之暗面  moonshot-v1-8k        https://api.moonshot.cn/v1
+    OpenAI    gpt-4o-mini          https://api.openai.com/v1
+
+配置存在 ai.json（已 gitignore）
+"""
+
+import json
+import os
+import time
+import urllib.request
+import urllib.error
+
+CFG_PATH = "ai.json"
+HIST_PATH = "ai_history.json"
+
+PRESETS = {
+    "deepseek": {
+        "base": "https://api.deepseek.com/v1",
+        "model": "deepseek-chat",
+        "name": "DeepSeek",
+    },
+    "zhipu": {
+        "base": "https://open.bigmodel.cn/api/paas/v4",
+        "model": "glm-4-flash",
+        "name": "智谱 GLM",
+    },
+    "moonshot": {
+        "base": "https://api.moonshot.cn/v1",
+        "model": "moonshot-v1-8k",
+        "name": "月之暗面 Kimi",
+    },
+    "openai": {
+        "base": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+        "name": "OpenAI",
+    },
+}
+
+
+# ══════════════════════════════════════════════════════════════
+#  配置
+# ══════════════════════════════════════════════════════════════
+def load_cfg() -> dict:
+    if not os.path.exists(CFG_PATH):
+        return {}
+    try:
+        return json.load(open(CFG_PATH, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_cfg(provider: str = None, api_key: str = None,
+             model: str = None, base: str = None, **kw) -> dict:
+    cfg = load_cfg()
+    if provider:
+        cfg["provider"] = provider
+    if api_key is not None:
+        cfg["api_key"] = api_key
+    if model:
+        cfg["model"] = model
+    if base:
+        cfg["base"] = base
+    cfg.update(kw)
+    cfg["saved_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    json.dump(cfg, open(CFG_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return {"ok": True, "configured": bool(cfg.get("api_key"))}
+
+
+def status() -> dict:
+    cfg = load_cfg()
+    key = cfg.get("api_key") or ""
+    return {
+        "ok": True,
+        "configured": bool(key),
+        "provider": cfg.get("provider") or "deepseek",
+        "model": cfg.get("model") or PRESETS.get(cfg.get("provider", "deepseek"), {}).get("model"),
+        "key_preview": (key[:6] + "…" + key[-4:]) if len(key) > 12 else "",
+        "presets": {k: v["name"] for k, v in PRESETS.items()},
+        "history": len(_load_hist()),
+    }
+
+
+# ══════════════════════════════════════════════════════════════
+#  对话历史（持久化，给 AI 当记忆）
+# ══════════════════════════════════════════════════════════════
+def _load_hist() -> list:
+    if not os.path.exists(HIST_PATH):
+        return []
+    try:
+        d = json.load(open(HIST_PATH, encoding="utf-8"))
+        return d.get("messages", [])
+    except Exception:
+        return []
+
+
+def _save_hist(msgs: list):
+    # 只留最近 80 条，避免无限膨胀
+    msgs = msgs[-80:]
+    json.dump({"messages": msgs, "updated": time.strftime("%Y-%m-%d %H:%M:%S")},
+              open(HIST_PATH, "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def clear_history() -> dict:
+    _save_hist([])
+    return {"ok": True, "note": "对话已清空"}
+
+
+# ══════════════════════════════════════════════════════════════
+#  工具：AI 能调用的能力
+# ══════════════════════════════════════════════════════════════
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "analyze_stock",
+            "description": "分析一只股票：技术面（评级/关键位/形态）、消息面、筹码面。返回综合结论。用户问「某只票怎么样」时调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "code": {"type": "string", "description": "6位股票代码，如 002943"}
+                },
+                "required": ["code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_stock",
+            "description": "按名称或拼音搜索股票代码。用户说「茅台」这种名称时，先搜出代码。",
+            "parameters": {
+                "type": "object",
+                "properties": {"q": {"type": "string", "description": "股票名称或代码片段"}},
+                "required": ["q"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_positions",
+            "description": "查当前持仓：股票、成本、股数、盈亏、账户资金。用户问「我持仓怎么样」「赚了多少」时调用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "add_watch",
+            "description": "把股票加入自选股。",
+            "parameters": {
+                "type": "object",
+                "properties": {"code": {"type": "string", "description": "6位代码"}},
+                "required": ["code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_alerts",
+            "description": "查询到价提醒：哪些股票跌破止损、突破压力。用户问「有没有要处理的」时调用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_financials",
+            "description": "查某只股票的财务数据（EPS/营收/净利/同比/ROE）和财报披露时间。",
+            "parameters": {
+                "type": "object",
+                "properties": {"code": {"type": "string", "description": "6位代码"}},
+                "required": ["code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_sector",
+            "description": "查某只股票属于哪个板块，以及板块今天的涨跌和排名。",
+            "parameters": {
+                "type": "object",
+                "properties": {"code": {"type": "string", "description": "6位代码"}},
+                "required": ["code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "switch_page",
+            "description": "让界面跳到某个页面。用户说「打开K线图」「去持仓」「看学习」时调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "group": {"type": "string", "description": "组：positions/money/tech/news/chips/screen/summary/learn"},
+                    "sub": {"type": "string", "description": "子页 id，如 single/kbstrat/health"},
+                },
+                "required": ["group"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_code",
+            "description": "切换当前分析的股票（全局代码）。用户说「看看某某股」时配合 analyze_stock 用。",
+            "parameters": {
+                "type": "object",
+                "properties": {"code": {"type": "string"}},
+                "required": ["code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_market",
+            "description": "查大盘指数（上证/深成/创业板）当前点位和涨跌。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+]
+
+
+def _exec_tool(name: str, args: dict) -> dict:
+    """真正执行工具"""
+    try:
+        if name == "analyze_stock":
+            from quant import load_data, ensure_columns, compute_indicators, summarize
+            df = ensure_columns(load_data(args["code"]))
+            s = summarize(df, args["code"])
+            return {"ok": True, "data": {
+                "code": args["code"],
+                "name": s.get("name"),
+                "price": s.get("price"),
+                "change_pct": s.get("change_pct"),
+                "rating": s.get("rating"),
+                "score": s.get("score"),
+                "signals": s.get("signals"),
+                "key_levels": s.get("key_levels"),
+            }}
+
+        if name == "search_stock":
+            from webapp import stock_name  # 复用
+            import market
+            uni = market._universe()
+            q = str(args["q"]).strip()
+            hits = []
+            try:
+                for _, r in uni.iterrows():
+                    nm = str(r.get("name") or "")
+                    cd = str(r.get("code") or "")
+                    if q in nm or q in cd:
+                        hits.append({"code": cd, "name": nm, "price": r.get("price")})
+                        if len(hits) >= 8:
+                            break
+            except Exception:
+                pass
+            return {"ok": True, "data": hits, "count": len(hits)}
+
+        if name == "get_positions":
+            import positions as P
+            items = P.load_items()
+            acc = P.load_account()
+            rows = []
+            for it in items:
+                rows.append({
+                    "code": it.get("code"), "name": it.get("name"),
+                    "shares": it.get("shares"), "cost": it.get("cost"),
+                })
+            return {"ok": True, "data": {"items": rows, "account": acc}}
+
+        if name == "add_watch":
+            # 前端做（localStorage），这里只返回指令
+            return {"ok": True, "action": "add_watch", "code": args["code"],
+                    "note": "已通知前端加入自选"}
+
+        if name == "get_alerts":
+            import alerts
+            return {"ok": True, "data": alerts.all_alerts()}
+
+        if name == "get_financials":
+            import calendar_fin as CF
+            r = CF.for_stocks([args["code"]])
+            return {"ok": True, "data": r}
+
+        if name == "get_sector":
+            import sector
+            r = sector.stock_sector(args["code"])
+            return {"ok": True, "data": r}
+
+        if name == "switch_page":
+            return {"ok": True, "action": "switch_page",
+                    "group": args.get("group"), "sub": args.get("sub"),
+                    "note": "已通知前端跳转"}
+
+        if name == "set_code":
+            return {"ok": True, "action": "set_code", "code": args["code"],
+                    "note": "已通知前端切换代码"}
+
+        if name == "get_market":
+            import market
+            snap = market.market_snapshot()
+            return {"ok": True, "data": snap}
+
+        return {"ok": False, "error": f"未知工具 {name}"}
+
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:150]}"}
+
+
+SYSTEM_PROMPT = """你是「量化工具」里内嵌的 AI 助手，直接帮用户操作这个 A 股量化分析工具。
+
+当前工具能力（你可以调用）：
+- analyze_stock(code)  分析个股技术面/关键位/评级
+- search_stock(q)      按名称搜代码
+- get_positions()      查持仓
+- add_watch(code)      加自选
+- get_alerts()         查到价提醒
+- get_financials(code) 查财务和财报时间
+- get_sector(code)     查板块归属和排名
+- switch_page(group,sub) 让界面跳页
+- set_code(code)       切换当前股票
+- get_market()         查大盘
+
+规则：
+1. 用户问股票相关的事，先调工具拿真实数据，不要凭空编。
+2. 用户说「打开XX」「去XX页」就直接 switch_page。
+3. 用户说某只票名字（如「茅台」）先用 search_stock 找代码。
+4. 回答简洁直接，中文。数据说话，不要空话套话。
+5. 涉及买卖建议要客观：给依据和风险，不打包票。
+6. 不知道就说不知道，不要编数字。"""
+
+
+# ══════════════════════════════════════════════════════════════
+#  主对话
+# ══════════════════════════════════════════════════════════════
+def _call_llm(messages: list, tools: list = None) -> dict:
+    cfg = load_cfg()
+    key = cfg.get("api_key")
+    if not key:
+        return {"ok": False, "error": "还没配 API Key，去「设置 → AI 助手」填一个"}
+
+    provider = cfg.get("provider") or "deepseek"
+    preset = PRESETS.get(provider, PRESETS["deepseek"])
+    base = (cfg.get("base") or preset["base"]).rstrip("/")
+    model = cfg.get("model") or preset["model"]
+
+    body = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.3,
+        "max_tokens": 2000,
+    }
+    if tools:
+        body["tools"] = tools
+        body["tool_choice"] = "auto"
+
+    req = urllib.request.Request(
+        base + "/chat/completions",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + key,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return {"ok": True, "data": json.loads(r.read().decode("utf-8"))}
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "ignore")[:300]
+        return {"ok": False, "error": f"HTTP {e.code}: {body}"}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"}
+
+
+def chat(user_msg: str, max_rounds: int = 4) -> dict:
+    """一轮对话，支持多轮工具调用"""
+    hist = _load_hist()
+    msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+    msgs += hist[-20:]   # 最近 10 轮
+    msgs.append({"role": "user", "content": user_msg})
+
+    actions = []   # 给前端的动作（跳页/加自选/切代码）
+    rounds = 0
+
+    while rounds < max_rounds:
+        rounds += 1
+        r = _call_llm(msgs, TOOLS)
+        if not r.get("ok"):
+            return {"ok": False, "error": r.get("error")}
+
+        choice = r["data"]["choices"][0]
+        msg = choice.get("message", {})
+        tool_calls = msg.get("tool_calls") or []
+
+        if not tool_calls:
+            answer = msg.get("content") or ""
+            # 存历史
+            hist.append({"role": "user", "content": user_msg})
+            hist.append({"role": "assistant", "content": answer})
+            _save_hist(hist)
+            return {"ok": True, "answer": answer, "actions": actions,
+                    "rounds": rounds, "tools_used": [a.get("tool") for a in actions]}
+
+        # 有工具调用
+        msgs.append(msg)
+        for tc in tool_calls:
+            fn = tc["function"]["name"]
+            try:
+                args = json.loads(tc["function"]["arguments"] or "{}")
+            except Exception:
+                args = {}
+            res = _exec_tool(fn, args)
+            actions.append({"tool": fn, "args": args, "result": res})
+            msgs.append({
+                "role": "tool",
+                "tool_call_id": tc.get("id"),
+                "content": json.dumps(res, ensure_ascii=False)[:4000],
+            })
+
+    return {"ok": False, "error": "工具调用轮数超限（可能陷入循环）", "actions": actions}
