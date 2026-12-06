@@ -1914,30 +1914,10 @@ function renderBigChart() {
   chartBig.setOption({
     backgroundColor: 'transparent',
     animation: false,
-    tooltip: {
-      trigger: 'axis',
-      formatter: function (ps) {
-        if (!ps || !ps.length) return '';
-        const v = ps[0].axisValue;
-        if (!v) return '';
-        const parts = [v];
-        ps.forEach(p => {
-          if (p.seriesName === 'K线' && p.data && p.data.length >= 4) {
-            parts.push(`开 ${p.data[1]}　收 ${p.data[2]}<br>低 ${p.data[3]}　高 ${p.data[4]}`);
-          } else if (p.value !== null && p.value !== undefined && p.seriesName !== '成交量') {
-            parts.push(`${p.seriesName}: ${p.value}`);
-          }
-        });
-        return parts.join('<br>');
-      },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' },
       backgroundColor: 'rgba(20,26,38,.96)', borderColor: '#2a3444',
-      textStyle: { color: '#d7dee8', fontSize: 12 }
-    },
-    axisPointer: {
-      link: [{ xAxisIndex: 'all' }],
-      snap: true,
-      label: { show: false }
-    },
+      textStyle: { color: '#d7dee8', fontSize: 12 } },
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
     legend: { data: ['K线', 'MA5', 'MA10', 'MA20', 'MA60'], textStyle: { color: '#8b98ac', fontSize: 11 }, top: 0 },
     grid: [
       { left: 60, right: 24, top: 34, height: '48%' },
@@ -2025,31 +2005,8 @@ function renderMainChart(d) {
   chartMain.setOption({
     backgroundColor: 'transparent',
     animation: false,
-    tooltip: {
-      trigger: 'axis',
-      // 空白区（补的空点）不弹提示框
-      formatter: function (ps) {
-        if (!ps || !ps.length) return '';
-        const v = ps[0].axisValue;
-        if (!v) return '';      // 空点
-        const parts = [v];
-        ps.forEach(p => {
-          if (p.seriesName === 'K线' && p.data && p.data.length >= 4) {
-            parts.push(`开 ${p.data[1]}　收 ${p.data[2]}<br>低 ${p.data[3]}　高 ${p.data[4]}`);
-          } else if (p.value !== null && p.value !== undefined && p.seriesName !== '成交量') {
-            parts.push(`${p.seriesName}: ${p.value}`);
-          }
-        });
-        return parts.join('<br>');
-      },
-      backgroundColor: 'rgba(20,26,38,.95)', borderColor: '#2a3444',
-      textStyle: { color: '#d7dee8', fontSize: 12 }
-    },
-    axisPointer: {
-      link: [{ xAxisIndex: 'all' }],
-      snap: true,          // 吸附到最近的数据点，不在空白区乱走
-      label: { show: false }
-    },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' }, backgroundColor: 'rgba(20,26,38,.95)', borderColor: '#2a3444', textStyle: { color: '#d7dee8', fontSize: 12 } },
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
     legend: { data: ['K线', 'MA5', 'MA20', 'MA60', '买入', '卖出'], textStyle: { color: '#8b98ac', fontSize: 11 }, top: 0 },
     grid: [
       { left: 56, right: 18, top: 30, height: '40%' },
