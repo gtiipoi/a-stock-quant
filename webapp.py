@@ -2545,6 +2545,16 @@ def api_bottom():
     import bottom as B
     codes = request.args.get("codes", "").strip()
     min_score = int(request.args.get("min_score", 40))
+    mode = request.args.get("mode", "").strip()
+
+    # 全市场模式：先用跌幅榜粗筛
+    if mode == "market" and not codes:
+        top_n = int(request.args.get("top", 300))
+        try:
+            return jsonify(B.scan_market(top_n=top_n, min_score=min_score))
+        except Exception as e:
+            return jsonify({"ok": False, "error": str(e)[:250]})
+
     if codes:
         lst = [x.strip() for x in codes.replace("，", ",").replace(" ", ",").split(",") if x.strip()]
     else:

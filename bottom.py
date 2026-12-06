@@ -255,3 +255,45 @@ def default_pool() -> list:
         pass
 
     return sorted(codes)
+
+def scan_market(top_n: int = 300, min_score: int = 40, workers: int = 12) -> dict:
+    """全市场扫描：先用实时跌幅榜粗筛，再对候选做 K 线分析
+
+    为什么这么筛：
+    - 全市场 5200 只每只拉 120 天 K 线 = 1~4 小时，跑不完
+    - 今日跌幅前 N 名是「还在跌/刚跌」的，这里面出底部反转的概率最大
+    - 先粗筛再细看，300 只约 1~2 分钟
+    """
+    import market
+
+    try:
+        snap = market.market_snapshot()
+        rows = snap[0] if isinstance(snap, tuple) else snap
+    except Exception as e:
+        return {"ok": False, "error": f"拿不到实时快照：{type(e).__name__}"}
+
+    if not rows:
+        return {"ok": False, "error": "实时快照为空"}
+
+    # 只要今天在跌的（pct < 0），按跌幅从小到大（跌最多在前）
+    cand = [x for x in rows if isinstance(x.get("pct"), (int, float)) and x["pct"] < 0]
+    cand.sort(key=lambda x: x["pct"])
+    picked = cand[:top_n]
+
+    codes = []
+    for x in picked:
+        c = str(x.get("code") or "").zfill(6)
+        if c.isdigit() and len(c) == 6:
+            codes.append(c)
+    codes = list(dict.fromkeys(codes))
+
+    if not codes:
+        return {"ok": False, "error": "跌幅榜里没有可用代码"}
+
+    r = scan(codes, min_score=min_score, workers=workers)
+    r["mode"] = "market"
+    r["pool_size"] = len(cand)
+    r["picked"] = len(codes)
+    r["note"] = (f"从全市场 {len(rows)} 只里取今日跌幅前 {len(codes)} 名做 K 线分析。"
+                 f"分数越高反转概率越大，但不是保证。")
+    return r

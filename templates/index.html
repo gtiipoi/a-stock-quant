@@ -667,7 +667,8 @@
           <option value="55">≥55 分（严格）</option>
           <option value="70">≥70 分（极严）</option>
         </select>
-        <button onclick="loadBottom()">扫描</button>
+        <button onclick="loadBottom()">扫描输入的代码</button>
+        <button onclick="loadBottomMarket()" style="background:#f87171">全市场扫描</button>
         <button class="ghost" onclick="loadBottom('002943,300750,600519')">示例</button>
       </div>
       <div id="btStat" class="muted" style="margin-bottom:8px;font-size:11.5px"></div>
@@ -4815,6 +4816,74 @@ async function loadBottom(preset) {
     stat.textContent = '❌ ' + e.message;
     box.innerHTML = '';
   }
+}
+
+
+
+/* 全市场扫描（跌幅榜优先） */
+async function loadBottomMarket() {
+  var box = document.getElementById('btList');
+  var stat = document.getElementById('btStat');
+  var minScore = document.getElementById('btScore').value;
+  if (window.dshSkeleton) dshSkeleton(box, 6);
+  stat.innerHTML = '正在取全市场实时行情 → 筛跌幅榜 → 逐只分析 K 线…' +
+    '<br><span style="color:#fbbf24">首次约 1~3 分钟（每只票要拉 120 天 K 线）</span>';
+  document.getElementById('btCodes').value = '';
+
+  try {
+    var d = await jget('/api/bottom?mode=market&min_score=' + minScore + '&top=300', 900000);
+    if (!d.ok) { stat.textContent = '❌ ' + d.error; box.innerHTML = ''; return; }
+
+    stat.innerHTML = '全市场 <b>' + (d.pool_size || 0) + '</b> 只在跌 → 取跌幅前 <b>' +
+      (d.picked || 0) + '</b> 名 → 命中 <b style="color:#4ade80">' + d.hit +
+      '</b> 只（≥' + d.min_score + ' 分）　·　' +
+      '<span style="color:#6b7688">' + (d.note || '') + '</span>';
+
+    if (!d.hit) {
+      box.innerHTML = '<div style="text-align:center;padding:40px;color:#8b98ac;line-height:2">' +
+        '今日跌幅前 300 名里，没有出现底部反转信号。<br>' +
+        '说明现在市场还没到底，或者调低分数门槛再看看。</div>';
+      return;
+    }
+    renderBottomList(d.items);
+  } catch (e) {
+    stat.textContent = '❌ ' + e.message;
+    box.innerHTML = '';
+  }
+}
+
+/* 把结果列表抽成函数，两个入口共用 */
+function renderBottomList(items) {
+  var box = document.getElementById('btList');
+  box.innerHTML = items.map(function (x) {
+    var sc = x.score;
+    var col = sc >= 70 ? '#4ade80' : sc >= 55 ? '#a3e635' : sc >= 40 ? '#fbbf24' : '#fb923c';
+    var riseCol = (x.rise_from_low || 0) < 10 ? '#f87171' : '#fbbf24';
+    return '<div class="card" style="border-left:4px solid ' + col + ';padding:13px 15px">' +
+      '<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px">' +
+        '<span style="font-size:16px;color:#fff;font-weight:600">' + (x.name || x.code) + '</span>' +
+        '<span style="font-size:11.5px;color:#6b7688">' + x.code + '</span>' +
+        '<span style="font-size:15px;color:#d7dee8">' + x.price + '</span>' +
+        '<span style="font-size:11.5px;color:#8b98ac">跌 ' + x.drop + '%　距底 ' +
+          '<b style="color:' + riseCol + '">' + x.rise_from_low + '%</b></span>' +
+        '<span style="margin-left:auto;padding:3px 11px;background:' + col + '1a;' +
+          'border:1px solid ' + col + '55;border-radius:14px;font-size:13px;' +
+          'color:' + col + ';font-weight:700">' + sc + ' 分</span>' +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:9px">' +
+      x.signals.map(function (sg) {
+        return '<div style="font-size:11.5px;color:#9aa7b8;line-height:1.7">· ' + sg + '</div>';
+      }).join('') + '</div>' +
+      '<div style="display:flex;gap:16px;font-size:11px;color:#8b98ac;flex-wrap:wrap;margin-bottom:9px">' +
+        (x.support ? '<span>支撑 <b style="color:#4ade80">' + x.support + '</b></span>' : '') +
+        (x.resistance ? '<span>压力 <b style="color:#fbbf24">' + x.resistance + '</b></span>' : '') +
+        (x.ma20 ? '<span>MA20 <b style="color:#d7dee8">' + x.ma20 + '</b></span>' : '') +
+        (x.ma60 ? '<span>MA60 <b style="color:#d7dee8">' + x.ma60 + '</b></span>' : '') +
+      '</div>' +
+      '<button class="ghost" style="padding:4px 12px;font-size:11px" ' +
+        'onclick="jumpTo(\'single\',\'' + x.code + '\')">看K线</button>' +
+      '</div>';
+  }).join('');
 }
 
 /* ================= 复盘时间轴 ================= */
