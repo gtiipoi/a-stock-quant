@@ -45,11 +45,13 @@ PRESETS = {
     },
     "deepseek": {
         "base": "https://api.deepseek.com/v1",
-        "model": "deepseek-chat",
+        "model": "deepseek-flash",
         "name": "DeepSeek（便宜好用）",
         "models": [
-            {"id": "deepseek-chat", "note": "¥1/百万输入", "tool": True},
-            {"id": "deepseek-reasoner", "note": "R1 推理模型，不支持工具调用", "tool": False},
+            {"id": "deepseek-flash", "note": "V4.1-Flash 的 API 名", "tool": True},
+            {"id": "deepseek-v4-pro", "note": "V4 Pro（更强）", "tool": True},
+            {"id": "deepseek-chat", "note": "旧名（V3 系列）", "tool": True},
+            {"id": "deepseek-reasoner", "note": "R1 推理，不支持工具调用", "tool": False},
         ],
         "key_url": "https://platform.deepseek.com/api_keys",
     },
@@ -317,18 +319,40 @@ def _exec_tool(name: str, args: dict) -> dict:
     """真正执行工具"""
     try:
         if name == "analyze_stock":
-            from quant import load_data, ensure_columns, compute_indicators, summarize
-            df = ensure_columns(load_data(args["code"]))
-            s = summarize(df, args["code"])
+            import quant as Q
+            code = args["code"]
+            df = Q.ensure_columns(Q.load_data(code))
+            df = Q.compute_indicators(df)
+            score, rating, sigs = Q.gen_signal(df)
+            lv = Q.key_levels(df)
+            last = df.iloc[-1]
+            prev = df.iloc[-2] if len(df) > 1 else last
+            price = float(last["close"])
+            chg = (price / float(prev["close"]) - 1) * 100 if float(prev["close"]) else 0
             return {"ok": True, "data": {
-                "code": args["code"],
-                "name": s.get("name"),
-                "price": s.get("price"),
-                "change_pct": s.get("change_pct"),
-                "rating": s.get("rating"),
-                "score": s.get("score"),
-                "signals": s.get("signals"),
-                "key_levels": s.get("key_levels"),
+                "code": code,
+                "name": Q.stock_name(code),
+                "date": str(last.get("date"))[:10],
+                "price": round(price, 3),
+                "change_pct": round(chg, 2),
+                "rating": rating,
+                "score": score,
+                "signals": sigs,
+                "key_levels": {
+                    "close": lv.get("close"),
+                    "ma20": lv.get("ma20"),
+                    "ma60": lv.get("ma60"),
+                    "boll_up": lv.get("boll_up"),
+                    "boll_low": lv.get("boll_low"),
+                    "atr": lv.get("atr"),
+                    "resistance": lv.get("resistance"),
+                    "support": lv.get("support"),
+                },
+                "ma": {
+                    "ma5": round(float(last["ma5"]), 2) if last.get("ma5") == last.get("ma5") else None,
+                    "ma20": round(float(last["ma20"]), 2) if last.get("ma20") == last.get("ma20") else None,
+                    "ma60": round(float(last["ma60"]), 2) if last.get("ma60") == last.get("ma60") else None,
+                },
             }}
 
         if name == "search_stock":
@@ -368,7 +392,52 @@ def _exec_tool(name: str, args: dict) -> dict:
 
         if name == "get_alerts":
             import alerts
-            return {"ok": True, "data": alerts.all_alerts()}
+            import positions as P
+            import quant as Q
+
+            def prov(code):
+                df = Q.compute_indicators(Q.ensure_columns(Q.load_data(code)))
+                lv = Q.key_levels(df) or {}
+                try:
+                    plan = Q.trade_plan(df, 100000, 2.0) or {}
+                except Exception:
+                    plan = {}
+                res = (lv.get("resistance") or [{}])
+                sup = (lv.get("support") or [{}])
+                levels = {
+                    "stop": (plan.get("stop") or {}).get("price"),
+                    "reduce": (plan.get("primary_target") or {}).get("price"),
+                    "pressure": res[0].get("price") if res else None,
+                    "support": sup[0].get("price") if sup else None,
+                }
+                rating = ""
+                try:
+                    _sc, rating, _sig = Q.gen_signal(df)
+                except Exception:
+                    pass
+                return df, levels, rating
+
+            items = P.load_items()
+            if not items:
+                return {"ok": True, "data": {"count": 0, "note": "没有持仓"}}
+            r = alerts.check_all(prov)
+            return {"ok": True, "data": {
+                "count": r.get("count"),
+                "counts": r.get("counts"),
+                "summary": r.get("summary"),
+                "urgent": [{
+                    "code": x.get("code"), "name": x.get("name"),
+                    "level": x.get("level"), "title": x.get("title"),
+                    "text": x.get("text"), "action": x.get("action"),
+                } for x in (r.get("urgent") or [])],
+                "items": [{
+                    "code": x.get("code"), "name": x.get("name"),
+                    "price": x.get("price"), "cost": x.get("cost"),
+                    "pnl": x.get("pnl"), "pnl_pct": x.get("pnl_pct"),
+                    "stop": x.get("stop"), "level": x.get("level"),
+                    "rating": x.get("rating"),
+                } for x in (r.get("items") or [])],
+            }}
 
         if name == "get_financials":
             import calendar_fin as CF
@@ -392,6 +461,11 @@ def _exec_tool(name: str, args: dict) -> dict:
         if name == "get_market":
             import market
             snap = market.market_snapshot()
+            # 只回必要字段，避免 token 浪费
+            if isinstance(snap, dict):
+                keys = ["sh", "sz", "cyb", "indices", "up", "down", "date"]
+                slim = {k: snap[k] for k in keys if k in snap}
+                return {"ok": True, "data": slim or snap}
             return {"ok": True, "data": snap}
 
         return {"ok": False, "error": f"未知工具 {name}"}
