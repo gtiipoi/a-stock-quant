@@ -697,6 +697,17 @@
   <div id="tab-radar" style="display:none">
     <div id="rdBox"><div class="muted" style="padding:30px;text-align:center">
       扫描持仓中…</div></div>
+
+    <!-- 止损提醒 -->
+    <div class="card" style="margin-top:12px">
+      <h3>止损检查 <span>只看一件事：跌破止损了没</span></h3>
+      <div class="bar" style="margin-bottom:10px">
+        <button onclick="loadStopCheck(true)">重新检查</button>
+        <button class="ghost" onclick="pushStopCheck()">推送到微信</button>
+        <span class="muted" id="scMsg" style="align-self:center"></span>
+      </div>
+      <div id="scBox"><div class="muted">点「重新检查」</div></div>
+    </div>
   </div>
 
 
@@ -5119,6 +5130,88 @@ function renderBottomList(items) {
 
 
 
+
+
+/* ================= 止损检查 ================= */
+async function loadStopCheck(force) {
+  var box = document.getElementById('scBox');
+  var msg = document.getElementById('scMsg');
+  if (!box) return;
+  if (window.dshSkeleton) dshSkeleton(box, 4);
+  msg.textContent = '检查中…';
+
+  try {
+    var d = await jget('/api/stopcheck' + (force ? '?force=1' : ''), 300000);
+    if (!d.ok) { msg.textContent = '❌ ' + (d.error || '失败'); return; }
+    msg.textContent = '';
+
+    if (!d.items || !d.items.length) {
+      box.innerHTML = '<div style="padding:24px;text-align:center;color:#8b98ac">' +
+        (d.note || '没有持仓') + '</div>';
+      return;
+    }
+
+    var html = '';
+
+    // 统计条
+    var chips = [];
+    if (d.stopped) chips.push(['🔴 已跌破', d.stopped, '#f87171']);
+    if (d.near) chips.push(['🟠 快到了', d.near, '#fb923c']);
+    if (d.watch) chips.push(['🟡 留意', d.watch, '#fbbf24']);
+    chips.push(['⚪ 安全', d.safe, '#4ade80']);
+
+    html += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
+      chips.map(function (c) {
+        return '<span style="padding:6px 12px;background:#161d2b;border:1px solid #232d3f;' +
+          'border-radius:16px;font-size:12px"><span style="color:' + c[2] + '">' +
+          c[0] + '</span> <b style="color:' + c[2] + '">' + c[1] + '</b></span>';
+      }).join('') + '</div>';
+
+    // 逐只
+    d.items.forEach(function (x) {
+      var col = x.level === 'stopped' ? '#f87171'
+        : x.level === 'near' ? '#fb923c'
+        : x.level === 'watch' ? '#fbbf24'
+        : x.level === 'safe' ? '#4ade80' : '#8b98ac';
+      var pnlCol = (x.pnl || 0) >= 0 ? '#f87171' : '#4ade80';
+
+      html += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;' +
+        'padding:9px 0;border-bottom:1px dashed #1b2330;font-size:12px">' +
+        '<span style="width:120px;color:#d7dee8;font-weight:500">' + (x.name || x.code) + '</span>' +
+        '<span style="color:#8b98ac;width:60px">' + (x.code || '') + '</span>' +
+        '<span style="color:#d7dee8;width:70px">' + (x.price || '—') + '</span>' +
+        '<span style="color:' + col + ';width:130px">止损 ' + (x.stop || '—') +
+          (x.gap !== undefined ? '　距 ' + x.gap + '%' : '') + '</span>' +
+        '<span style="color:' + pnlCol + ';width:120px">' +
+          (x.pnl !== undefined ? (x.pnl >= 0 ? '+' : '') + x.pnl + ' 元' : '') +
+          (x.pnl_pct !== undefined ? '（' + x.pnl_pct + '%）' : '') + '</span>' +
+        '<span style="color:' + col + ';flex:1">' + (x.action || '') + '</span>' +
+        '</div>';
+    });
+
+    box.innerHTML = html;
+  } catch (e) {
+    msg.textContent = '❌ ' + e.message;
+  }
+}
+
+async function pushStopCheck() {
+  var msg = document.getElementById('scMsg');
+  msg.textContent = '推送中…';
+  try {
+    var d = await jget('/api/stopcheck/push', 200000);
+    if (d.ok && d.sent) {
+      msg.innerHTML = '<span style="color:#4ade80">✅ 已推送（' + d.urgent + ' 只需要处理）</span>';
+    } else if (d.ok) {
+      msg.innerHTML = '<span style="color:#8b98ac">' + (d.msg || '没有需要提醒的') + '</span>';
+    } else {
+      msg.innerHTML = '<span style="color:#f87171">❌ ' + (d.error || '失败') + '</span>';
+    }
+  } catch (e) {
+    msg.textContent = '❌ ' + e.message;
+  }
+}
+
 /* ================= 仓位计算器 ================= */
 async function calcSizing(useCurrent) {
   var box = document.getElementById('szResult');
@@ -9362,6 +9455,7 @@ function activateSub(sub) {
     }
   }
   if (sub === 'radar') {
+    setTimeout(function(){ loadStopCheck(); }, 800);
     if (!document.getElementById('rdBox').dataset.done) {
       document.getElementById('rdBox').dataset.done = '1'; loadRadar();
     }

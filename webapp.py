@@ -2503,6 +2503,28 @@ def api_sizing():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/stopcheck")
+def api_stopcheck():
+    """检查所有持仓是否跌破止损"""
+    import stopcheck as SC
+    try:
+        return jsonify(SC.check(force=request.args.get("force") == "1"))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
+@app.route("/api/stopcheck/push", methods=["POST", "GET"])
+def api_stopcheck_push():
+    """把止损情况推到企业微信（只推需要处理的）"""
+    import stopcheck as SC
+    try:
+        return jsonify(SC.push())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def api_status():
     """自检：数据源可用性 / 本地缓存数 / akshare 版本"""
