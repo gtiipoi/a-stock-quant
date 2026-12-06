@@ -2140,6 +2140,66 @@ def api_review():
         return jsonify({"ok": False, "error": str(e)[:180]})
 
 
+
+
+# ---------------- 金融知识库 ----------------
+@app.route("/api/knowledge/overview")
+def api_kb_overview():
+    import knowledge as KB
+    try:
+        return jsonify(KB.overview())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/knowledge/quotes")
+def api_kb_quotes():
+    import knowledge as KB
+    try:
+        return jsonify(KB.quotes(who=request.args.get("who"),
+                                 tag=request.args.get("tag")))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/knowledge/daily")
+def api_kb_daily():
+    import knowledge as KB
+    try:
+        return jsonify(KB.daily_quote())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/knowledge/strategies")
+def api_kb_strategies():
+    import knowledge as KB
+    try:
+        return jsonify(KB.strategies(q=request.args.get("q"),
+                                     type_=request.args.get("type")))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/knowledge/terms")
+def api_kb_terms():
+    import knowledge as KB
+    try:
+        return jsonify(KB.terms(q=request.args.get("q"),
+                                cat=request.args.get("cat")))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/knowledge/sites")
+def api_kb_sites():
+    import knowledge as KB
+    try:
+        return jsonify(KB.sites(cat=request.args.get("cat")))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""

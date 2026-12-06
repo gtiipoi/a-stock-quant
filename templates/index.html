@@ -748,6 +748,51 @@
   <!-- ============ 自选股 ============ -->
   
 
+
+  <!-- ============ 学习与知识 ============ -->
+  <div id="tab-learn" style="display:none">
+    <div class="card" id="kbQuoteBox">
+      <h3>每日一句 <span>投资大师怎么说</span></h3>
+      <div id="kbQuote" class="muted">加载中…</div>
+    </div>
+
+    <div class="card">
+      <h3>交易策略 <span id="kbStratTag"></span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <input id="kbStratQ" placeholder="搜策略名或关键词，如「趋势」「价值」" style="flex:1;min-width:240px">
+        <select id="kbStratType" style="padding:7px 10px" onchange="loadKbStrategies()">
+          <option value="">全部类型</option>
+        </select>
+        <button onclick="loadKbStrategies()">搜索</button>
+      </div>
+      <div id="kbStrategies"></div>
+    </div>
+
+    <div class="card">
+      <h3>金融术语 <span id="kbTermTag"></span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <input id="kbTermQ" placeholder="查术语，如「PE」「换手率」「安全边际」" style="flex:1;min-width:240px">
+        <select id="kbTermCat" style="padding:7px 10px" onchange="loadKbTerms()">
+          <option value="">全部类别</option>
+        </select>
+        <button onclick="loadKbTerms()">查询</button>
+      </div>
+      <div id="kbTerms"></div>
+    </div>
+
+    <div class="card">
+      <h3>名人名言 <span id="kbQuoteTag"></span></h3>
+      <div class="bar" id="kbWhoBar" style="margin-bottom:8px"></div>
+      <div id="kbQuotes"></div>
+    </div>
+
+    <div class="card">
+      <h3>好网站导航 <span>点标题直接跳</span></h3>
+      <div class="bar" id="kbSiteCatBar" style="margin-bottom:10px"></div>
+      <div id="kbSites"></div>
+    </div>
+  </div>
+
   <!-- ============ 财报日历 ============ -->
   <div id="tab-calendar" style="display:none">
     <div class="card">
@@ -3329,6 +3374,168 @@ function renderChipFund(f) {
 
 
 
+
+/* ================= 学习与知识 ================= */
+let kbLoaded = false;
+
+async function initKb() {
+  if (kbLoaded) return;
+  kbLoaded = true;
+
+  // 每日一句
+  try {
+    const q = await jget('/api/knowledge/daily', 30000);
+    if (q.ok) {
+      document.getElementById('kbQuote').innerHTML =
+        `<div style="font-size:15px;line-height:1.9;color:#e3e9f2">「${q.quote.text}」</div>
+         <div class="muted" style="margin-top:6px">—— ${q.quote.who}
+           <span style="background:#1a2233;padding:1px 7px;border-radius:4px;font-size:11px;margin-left:6px">${q.quote.tag}</span>
+         </div>`;
+    }
+  } catch (e) {}
+
+  loadKbStrategies();
+  loadKbTerms();
+  loadKbQuotes();
+  loadKbSites();
+}
+
+async function loadKbStrategies() {
+  const box = document.getElementById('kbStrategies');
+  const tag = document.getElementById('kbStratTag');
+  const q = (document.getElementById('kbStratQ').value || '').trim();
+  const type = document.getElementById('kbStratType').value;
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await jget(`/api/knowledge/strategies?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}`, 30000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    tag.textContent = `${d.count} 种`;
+
+    // 填类型选项（只填一次）
+    const sel = document.getElementById('kbStratType');
+    if (sel.options.length <= 1 && d.types) {
+      d.types.forEach(t => {
+        const o = document.createElement('option');
+        o.value = t; o.textContent = t;
+        sel.appendChild(o);
+      });
+    }
+
+    if (!d.count) { box.innerHTML = '<div class="muted">没找到匹配的策略</div>'; return; }
+
+    box.innerHTML = d.items.map((x, i) => `
+      <details class="sec" ${i === 0 ? 'open' : ''} style="margin-bottom:6px">
+        <summary style="cursor:pointer">
+          <span><b style="color:#e3e9f2">${x.name}</b>
+            <span style="background:#1a2233;color:#8b98ac;padding:1px 7px;border-radius:4px;font-size:10.5px;margin-left:6px">${x.type}</span>
+            <span class="muted" style="font-size:11px;margin-left:6px">${x.by}</span>
+          </span>
+        </summary>
+        <div class="inner">
+          <div style="line-height:1.9;font-size:12.5px;color:#d7dee8">
+            <div><b style="color:#2b7aee">核心逻辑</b>　${x.core}</div>
+            <div style="margin-top:6px"><b style="color:#4ade80">适用场景</b>　${x.use}</div>
+            <div style="margin-top:6px"><b style="color:#f87171">风险</b>　${x.risk}</div>
+            <div style="margin-top:6px"><b style="color:#fbbf24">A股适用度</b>　${x.a_share}</div>
+          </div>
+        </div>
+      </details>`).join('');
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+async function loadKbTerms() {
+  const box = document.getElementById('kbTerms');
+  const tag = document.getElementById('kbTermTag');
+  const q = (document.getElementById('kbTermQ').value || '').trim();
+  const cat = document.getElementById('kbTermCat').value;
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await jget(`/api/knowledge/terms?q=${encodeURIComponent(q)}&cat=${encodeURIComponent(cat)}`, 30000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    tag.textContent = `${d.count} 条`;
+
+    const sel = document.getElementById('kbTermCat');
+    if (sel.options.length <= 1 && d.cats) {
+      d.cats.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c; o.textContent = c;
+        sel.appendChild(o);
+      });
+    }
+
+    if (!d.count) { box.innerHTML = '<div class="muted">没找到</div>'; return; }
+
+    // 按类别分组显示
+    const byCat = {};
+    d.items.forEach(x => { (byCat[x.cat] = byCat[x.cat] || []).push(x); });
+    box.innerHTML = Object.entries(byCat).map(([c, items]) => `
+      <div style="margin-bottom:12px">
+        <div style="font-size:12px;color:#2b7aee;margin-bottom:6px;font-weight:600">${c}</div>
+        ${items.map(x => `
+          <div style="padding:6px 0;border-bottom:1px dashed #232d3f">
+            <div style="font-size:12.5px;color:#e3e9f2;font-weight:600">${x.term}</div>
+            <div style="font-size:12px;color:#9aa7b8;line-height:1.8;margin-top:2px">${x.def}</div>
+          </div>`).join('')}
+      </div>`).join('');
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+async function loadKbQuotes(who) {
+  const box = document.getElementById('kbQuotes');
+  const tag = document.getElementById('kbQuoteTag');
+  const bar = document.getElementById('kbWhoBar');
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await jget(`/api/knowledge/quotes${who ? '?who=' + encodeURIComponent(who) : ''}`, 30000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    tag.textContent = `${d.count} 条`;
+
+    // 人物筛选按钮
+    if (bar.innerHTML === '' && d.whos) {
+      bar.innerHTML = '<button class="tab" onclick="loadKbQuotes()">全部</button>'
+        + d.whos.map(w => `<button class="tab" onclick="loadKbQuotes('${w}')">${w}</button>`).join('');
+    }
+
+    box.innerHTML = d.items.map(x => `
+      <div style="padding:8px 0;border-bottom:1px dashed #232d3f">
+        <div style="font-size:12.5px;color:#d7dee8;line-height:1.9">「${x.text}」</div>
+        <div class="muted" style="font-size:11px;margin-top:3px">—— ${x.who}
+          <span style="background:#1a2233;padding:1px 6px;border-radius:3px;margin-left:5px">${x.tag}</span></div>
+      </div>`).join('');
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+async function loadKbSites(cat) {
+  const box = document.getElementById('kbSites');
+  const bar = document.getElementById('kbSiteCatBar');
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await jget(`/api/knowledge/sites${cat ? '?cat=' + encodeURIComponent(cat) : ''}`, 30000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+
+    if (bar.innerHTML === '') {
+      bar.innerHTML = '<button class="tab" onclick="loadKbSites()">全部</button>'
+        + d.cats.map(c => `<button class="tab" onclick="loadKbSites('${c}')">${c}</button>`).join('');
+    }
+
+    box.innerHTML = Object.entries(d.grouped).map(([c, items]) => `
+      <div style="margin-bottom:14px">
+        <div style="font-size:12px;color:#2b7aee;margin-bottom:7px;font-weight:600">${c}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px">
+          ${items.map(x => `
+            <a href="${x.url}" target="_blank" rel="noopener"
+               style="display:block;padding:9px 12px;background:#161d2b;border:1px solid #232d3f;
+                      border-radius:8px;text-decoration:none;transition:.15s"
+               onmouseover="this.style.borderColor='#2b7aee'"
+               onmouseout="this.style.borderColor='#232d3f'">
+              <div style="font-size:12.5px;color:#e3e9f2;font-weight:600">${x.name} ↗</div>
+              <div style="font-size:11px;color:#8b98ac;margin-top:3px;line-height:1.6">${x.desc}</div>
+            </a>`).join('')}
+        </div>
+      </div>`).join('');
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
 /* ================= 财报日历 ================= */
 async function loadFinCalendar() {
   const box = document.getElementById('finBox');
@@ -5479,6 +5686,12 @@ var GROUPS = {
       { id: 'company', label: '公司资料' },
     ],
   },
+  learn: {
+    label: '学习',
+    subs: [
+      { id: 'learn', label: '知识库' },
+    ],
+  },
 };
 
 let curGroup = null;
@@ -5501,6 +5714,7 @@ function activateSub(sub) {
   if (sub === 'capital') { if (!document.getElementById('capPanels').dataset.done) { document.getElementById('capPanels').dataset.done = '1'; loadCapital(); } }
   if (sub === 'corporate') { }
   if (sub === 'calendar') { if (!document.getElementById('finBox').dataset.done) { document.getElementById('finBox').dataset.done = '1'; loadFinCalendar(); } }
+  if (sub === 'learn') { initKb(); }
   if (sub === 'single') {
     setTimeout(() => [chartMain, chartEq, chartPat, chartMin].forEach(c => c && c.resize()), 60);
   }
