@@ -1,0 +1,7 @@
+﻿{
+  "account": { "capital": 100000, "cash": 0 },
+  "items": [
+    { "code": "000001", "cost": 0, "shares": 0, "buy_date": "2026-01-01" }
+  ],
+  "closed": []
+}

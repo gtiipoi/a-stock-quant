@@ -1,0 +1,28 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# 数据缓存（可重新拉取，不需要版本控制）
+cache/
+
+# 备份与临时产物
+_removed/
+_t*/
+_backup_*/
+*.bak*
+*.bak_*
+_*.png
+*.log
+
+# 用户隐私：持仓数据、推送密钥、本地配置
+positions.json
+notify.json
+config.json
+xueqiu_cookie.json
+
+# 系统与编辑器
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
