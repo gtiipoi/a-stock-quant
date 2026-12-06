@@ -291,8 +291,16 @@
       <button class="ghost" onclick="addWatch()">＋ 加自选</button>
     </div>
 
+    <!-- 页内子标签：把内容分四块，别一屏堆完 -->
+    <div class="tabs" id="singleTabs" style="margin-bottom:10px">
+      <button class="tab active" data-p="chart" onclick="singleTab('chart')">📊 图表</button>
+      <button class="tab" data-p="analysis" onclick="singleTab('analysis')">🔍 分析</button>
+      <button class="tab" data-p="backtest" onclick="singleTab('backtest')">📈 回测</button>
+      <button class="tab" data-p="trade" onclick="singleTab('trade')">🎯 交易</button>
+    </div>
+
     <!-- 公司名片（通栏，点击进入公司资料 + 基本面） -->
-    <div class="card companybar" id="companyBar" style="display:none" onclick="goCompany(state.code)" title="点击查看完整公司资料与基本面">
+    <div class="card companybar" id="companyBar" data-pane="chart" style="display:none" onclick="goCompany(state.code)" title="点击查看完整公司资料与基本面">
       <div class="cb-left">
         <div class="cb-title"><span id="cbName">--</span><span class="cb-code" id="cbCode"></span></div>
         <div class="cb-meta" id="cbMeta"></div>
@@ -304,12 +312,12 @@
     <div class="two">
       <!-- ================= 左栏：图表与历史 ================= -->
       <div class="col-left">
-        <div class="chart" style="margin-bottom:10px">
+        <div class="chart" data-pane="chart" style="margin-bottom:10px">
           <div class="ttl">K线 · 成交量 · MACD（买卖点为当前回测策略的信号）</div>
           <div id="mainchart"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-pane="backtest">
           <h3>策略回测 <span>含佣金印花税滑点 · 初始 100 万</span></h3>
           <div class="bar" style="margin-bottom:8px">
             <button class="tab" id="ybtn-1" onclick="setYears(1)">近1年</button>
@@ -329,13 +337,13 @@
           <div class="muted">点策略名可切换下方 K 线的买卖点标记</div>
         </div>
 
-        <details class="sec"><summary><span>策略净值 vs 买入持有</span></summary>
+        <details class="sec" data-pane="backtest"><summary><span>策略净值 vs 买入持有</span></summary>
           <div class="inner"><div id="equitychart" style="height:230px"></div></div>
         </details>
 
-        <details class="sec"><summary><span>未来大概会走成什么样 · 历史上相似的日子后来怎么走了</span></summary>
+        <details class="sec" data-pane="analysis"><summary><span>未来大概会走成什么样 · 历史上相似的日子后来怎么走了</span></summary>
           <div class="inner">
-            <div class="grid" id="outlookGrid" style="display:none">
+            <div class="grid" id="outlookGrid" data-pane="analysis" style="display:none">
               <div class="card">
                 <h3>📐 未来 20 天大概会走成什么样 <span>约七成概率落在这个范围</span></h3>
                 <div id="bandBox" class="muted">--</div>
@@ -352,7 +360,7 @@
           </div>
         </details>
 
-        <details class="sec"><summary><span>日内分钟线（1 / 5 / 15 / 30 / 60 分钟）</span><span class="muted">A股T+1，仅评估择时能力</span></summary>
+        <details class="sec" data-pane="backtest"><summary><span>日内分钟线（1 / 5 / 15 / 30 / 60 分钟）</span><span class="muted">A股T+1，仅评估择时能力</span></summary>
           <div class="inner">
             <div class="bar" style="margin-bottom:8px">
               <button class="tab" onclick="loadMinute('1')">1分钟</button>
@@ -369,11 +377,11 @@
           </div>
         </details>
 
-        <details class="sec"><summary><span>交易计划详情（入场位 / 历史验证）</span></summary>
+        <details class="sec" data-pane="trade"><summary><span>交易计划详情（入场位 / 历史验证）</span></summary>
           <div class="inner"><div class="grid" id="planDetailGrid"></div></div>
         </details>
 
-        <details class="sec" id="cyqBox"><summary><span>筹码分布（谁在赚钱、谁被套、压力在哪）</span><span class="muted" id="cyqTag"></span></summary>
+        <details class="sec" id="cyqBox" data-pane="trade"><summary><span>筹码分布（谁在赚钱、谁被套、压力在哪）</span><span class="muted" id="cyqTag"></span></summary>
           <div class="inner">
             <div class="grid" id="cyqStats" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
             <div style="margin-top:8px"><div id="cyqchart" style="height:340px"></div></div>
@@ -381,7 +389,7 @@
           </div>
         </details>
 
-        <details class="sec" id="gridBox"><summary><span>网格交易（高抛低吸，含历史回测）</span><span class="muted" id="gridTag"></span></summary>
+        <details class="sec" id="gridBox" data-pane="trade"><summary><span>网格交易（高抛低吸，含历史回测）</span><span class="muted" id="gridTag"></span></summary>
           <div class="inner">
             <div class="bar" style="margin-bottom:8px">
               <label class="muted">基准<input id="gdBase" class="mini" style="width:74px"></label>
@@ -409,9 +417,9 @@
 
       <!-- ================= 右栏：决策数据 ================= -->
       <div class="col-right">
-        <div class="grid onecol" id="fc20Grid" style="display:none"></div>
+        <div class="grid onecol" id="fc20Grid" data-pane="analysis" style="display:none"></div>
 
-        <div class="card">
+        <div class="card" data-pane="analysis">
           <h3>指标 <span id="sigDate"></span><span id="freshTag"></span></h3>
           <div class="kv"><span>综合评分</span><b><span id="score" class="score-sm">--</span></b></div>
           <div class="kv"><span>信号</span><b id="action">等待分析</b></div>
@@ -429,7 +437,7 @@
           <div class="reason" id="reason"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-pane="trade">
           <h3>主力资金 <span id="mfMiniTag">--</span></h3>
           <div class="kv"><span>今日 / 5日</span><b id="mfMiniD1">--</b></div>
           <div class="kv"><span>20 日累计</span><b id="mfMiniD20">--</b></div>
@@ -439,18 +447,18 @@
           <div id="mfMiniTrend" style="display:flex;gap:2px;align-items:flex-end;height:28px;margin-top:8px"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-pane="trade">
           <h3>价格地图 <span>压力 / 现价 / 支撑 / 止损 / 目标</span></h3>
           <div id="levels" class="muted">--</div>
         </div>
 
-        <div class="bar" style="margin-bottom:6px">
+        <div class="bar" data-pane="trade" style="margin-bottom:6px">
           <span class="muted" style="align-self:center">交易计划：</span>
           <label class="muted">资金<input id="plCapital" class="mini" value="100000"></label>
           <label class="muted">风险<input id="plRisk" class="mini" value="2">%</label>
           <button onclick="loadPlan()" style="padding:6px 12px;font-size:12.5px">生成</button>
         </div>
-        <div class="grid onecol" id="planGrid" style="display:none"></div>
+        <div class="grid onecol" id="planGrid" data-pane="trade" style="display:none"></div>
       </div>
     </div>
   </div>
@@ -4485,6 +4493,116 @@ setTimeout(function boot() {
 
 /* 支持 URL hash 直达：#company / #screen / #batch / #recommend / #watch；?minute=5 自动开日内 */
 
+
+/* ================= 单股页：四块子标签 ================= */
+const SINGLE_PANES = {
+  chart: '只看图',
+  analysis: '为什么涨跌 / 未来会怎样',
+  backtest: '策略历史表现',
+  trade: '在哪买卖、买卖多少',
+};
+
+/* 根据标题文字把卡片/折叠区归到某一块 */
+function markSinglePanes() {
+  const root = document.getElementById('tab-single');
+  if (!root) return;
+
+  const rules = [
+    // 顺序重要：先匹配更具体的
+    { p: 'backtest', re: /策略回测|净值 vs 买入持有|日内分钟线/ },
+    { p: 'trade', re: /价格地图|交易计划|主力资金|筹码分布|网格交易/ },
+    { p: 'analysis', re: /未来 20 天|历史上长得像|未来大概会走成|指标\s|这个方法以前准过吗|20 个交易日后/ },
+    { p: 'chart', re: /^\s*$/ },
+  ];
+
+  root.querySelectorAll('.card, details.sec, .chart').forEach(el => {
+    if (el.id === 'singleTabs') return;
+    if (el.closest('#singleTabs')) return;
+    if (el.dataset.paneDone) return;
+    el.dataset.paneDone = '1';
+    if (el.dataset.pane) return;   // HTML 里已显式指定，别覆盖
+
+    // 公司名片 + K线图 归 chart
+    if (el.id === 'companyBar') { el.dataset.pane = 'chart'; return; }
+    if (el.classList.contains('chart')) { el.dataset.pane = 'chart'; return; }
+
+    // 取标题文字
+    let title = '';
+    const h3 = el.querySelector('h3');
+    if (h3) title = h3.textContent;
+    else {
+      const sum = el.querySelector('summary');
+      if (sum) title = sum.textContent;
+      else if (el.classList.contains('chart')) title = 'K线图';
+    }
+
+    for (const r of rules) {
+      if (r.re.test(title)) { el.dataset.pane = r.p; return; }
+    }
+    // 没匹配上的：图表/展望类归 analysis，其余归 trade
+    el.dataset.pane = 'analysis';
+  });
+
+  // 右栏那几块没有 h3 的（fc20Grid / planGrid 等）
+  ['fc20Grid', 'planGrid', 'outlookGrid'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.pane) el.dataset.pane = 'analysis';
+  });
+
+  // 交易计划那行按钮跟着 planGrid
+  const plBar = document.getElementById('plCapital');
+  if (plBar) {
+    const bar = plBar.closest('.bar');
+    if (bar) bar.dataset.pane = 'trade';
+  }
+}
+
+function singleTab(p, silent) {
+  const root = document.getElementById('tab-single');
+  if (!root) return;
+  markSinglePanes();
+
+  // 按钮高亮
+  root.querySelectorAll('#singleTabs .tab').forEach(b => {
+    b.className = 'tab' + (b.dataset.p === p ? ' active' : '');
+  });
+
+  // 显示对应区块（隐藏时用 !important，防止异步渲染又把它改回可见）
+  root.querySelectorAll('[data-pane]').forEach(el => {
+    if (el.dataset.pane === p) {
+      el.style.removeProperty('display');
+    } else {
+      el.style.setProperty('display', 'none', 'important');
+    }
+  });
+
+  // 隐藏空的列，并让剩下的那栏占满
+  const left = root.querySelector('.col-left');
+  const right = root.querySelector('.col-right');
+  const two = root.querySelector('.two');
+  const hasIn = (col) => {
+    if (!col) return false;
+    return Array.from(col.children).some(c => c.dataset.pane === p);
+  };
+  const leftHas = hasIn(left), rightHas = hasIn(right);
+  if (left) left.style.display = (leftHas || !rightHas) ? '' : 'none';
+  if (right) right.style.display = (rightHas || !leftHas) ? '' : 'none';
+  if (two) {
+    // 只有一边有内容时改成单列，让 K 线图/表格占满
+    two.style.gridTemplateColumns = (leftHas && !rightHas) || (!leftHas && rightHas) ? '1fr' : '';
+  }
+
+  try { localStorage.setItem('singlePane', p); } catch (e) {}
+
+  // 切回图表要重算图表尺寸（ECharts 在隐藏容器里初始化会变窄）
+  if (p === 'chart' || p === 'backtest') {
+    setTimeout(() => {
+      [chartMain, chartEq, chartPat, chartMin, chartCyq].forEach(c => c && c.resize());
+    }, 80);
+  }
+  if (!silent) window.scrollTo(0, 0);
+}
+
 /* ================= 信息架构：6 主标签 × 二级标签 ================= */
 var GROUPS = {
   positions: {
@@ -4554,7 +4672,11 @@ function activateSub(sub) {
   if (sub === 'positions') { if (!posReport || posDirty) loadPositions(); }
   if (sub === 'watch') renderWatch();
   if (sub === 'single') {
-    setTimeout(() => [chartMain, chartEq, chartPat, chartMin].forEach(c => c && c.resize()), 60);
+    let want = null;
+    try { want = new URLSearchParams(location.search).get('pane'); } catch (e) {}
+    const last = want || (() => { try { return localStorage.getItem('singlePane') || 'chart'; } catch (e) { return 'chart'; } })();
+    singleTab(last, true);
+    setTimeout(() => [chartMain, chartEq, chartPat, chartMin, chartCyq].forEach(c => c && c.resize()), 80);
   }
   if (sub === 'forecast') {
     if (!document.getElementById('fcChartWrap').style.display.includes('none')) {

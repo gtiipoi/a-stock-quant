@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>配色与图标方案对比</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;overflow-x:hidden}
+
+  /* ══════════ 方案 A：深色提亮（暖调点缀） ══════════ */
+  body.theme-a{
+    background:#10161f;
+    --bg:#10161f; --bg2:#151c27; --sidebar:#0c1119;
+    --card:#171f2b; --card2:#1c2533; --border:#26303f;
+    --txt:#e3e9f2; --txt2:#93a1b5; --txt3:#5f6d80;
+    --primary:#3b8bff; --primary-soft:rgba(59,139,255,.14);
+    --up:#ff5d5d; --down:#2ecc8f; --warn:#ffb340;
+  }
+  /* ══════════ 方案 B：玻璃拟态 + 渐变光晕 ══════════ */
+  body.theme-b{
+    background:#0a0e16;
+    --bg:#0a0e16; --bg2:#0e131d; --sidebar:rgba(14,19,29,.85);
+    --card:rgba(30,40,58,.55); --card2:rgba(38,50,72,.6); --border:rgba(120,150,200,.16);
+    --txt:#eef3fa; --txt2:#9fb0c8; --txt3:#61708a;
+    --primary:#5b9dff; --primary-soft:rgba(91,157,255,.18);
+    --up:#ff6b6b; --down:#3ddc97; --warn:#ffc266;
+  }
+  /* ══════════ 方案 C：浅色（不压抑） ══════════ */
+  body.theme-c{
+    background:#f4f7fb;
+    --bg:#f4f7fb; --bg2:#eef3f9; --sidebar:#ffffff;
+    --card:#ffffff; --card2:#f8fafd; --border:#e2e9f2;
+    --txt:#1a2434; --txt2:#5c6b80; --txt3:#94a3b8;
+    --primary:#2563eb; --primary-soft:rgba(37,99,235,.08);
+    --up:#e5484d; --down:#0f9d63; --warn:#d97706;
+  }
+
+  body{display:flex;min-height:100vh;background:var(--bg);color:var(--txt)}
+
+  /* 方案 B 的背景光晕 */
+  body.theme-b::before{
+    content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(900px 500px at 12% 0%,rgba(59,130,246,.18),transparent 60%),
+      radial-gradient(700px 400px at 85% 10%,rgba(139,92,246,.14),transparent 60%),
+      radial-gradient(600px 500px at 60% 100%,rgba(16,185,129,.08),transparent 60%);
+  }
+
+  /* ══════════ 侧边栏 ══════════ */
+  .sb{
+    width:214px;flex:0 0 214px;height:100vh;position:sticky;top:0;
+    background:var(--sidebar);border-right:1px solid var(--border);
+    padding:18px 0 24px;z-index:10;overflow-y:auto;
+    backdrop-filter:blur(16px);
+  }
+  body.theme-c .sb{box-shadow:2px 0 12px rgba(20,40,80,.04)}
+
+  .brand{padding:0 18px 18px;display:flex;align-items:center;gap:9px}
+  .logo{
+    width:30px;height:30px;border-radius:9px;flex-shrink:0;
+    background:linear-gradient(135deg,#3b8bff,#8b5cf6);
+    display:flex;align-items:center;justify-content:center;font-size:15px;
+    box-shadow:0 3px 12px rgba(59,139,255,.35);
+  }
+  .brand-t b{display:block;font-size:13.5px;color:var(--txt);letter-spacing:.3px}
+  .brand-t small{display:block;font-size:10px;color:var(--txt3);margin-top:2px}
+
+  .grp{margin-bottom:1px}
+  .gh{
+    padding:9px 16px;font-size:12.5px;color:var(--txt2);cursor:pointer;
+    display:flex;align-items:center;gap:9px;transition:.15s;user-select:none;
+  }
+  .gh:hover{color:var(--txt)}
+  .gh .ic{font-size:14px;width:16px;text-align:center;opacity:.85}
+  .gh .arw{margin-left:auto;font-size:8px;color:var(--txt3);transition:.2s}
+  .grp.on .gh{color:var(--primary);font-weight:600}
+  .grp.on .gh .arw{transform:rotate(90deg);color:var(--primary)}
+
+  .subs{display:none;padding:1px 0 5px}
+  .grp.on .subs{display:block}
+  .si{
+    display:flex;align-items:center;gap:8px;
+    padding:7px 16px 7px 40px;font-size:12px;color:var(--txt2);
+    cursor:pointer;border-left:2px solid transparent;transition:.15s;
+  }
+  .si:hover{color:var(--txt);background:var(--primary-soft)}
+  .si.on{
+    color:var(--primary);background:var(--primary-soft);
+    border-left-color:var(--primary);font-weight:600;
+  }
+  .si .dot{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.5}
+  .si.on .dot{opacity:1}
+
+  /* ══════════ 主内容 ══════════ */
+  .main{flex:1;min-width:0;padding:18px 26px 40px;position:relative;z-index:5}
+  .page-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .page-h h1{font-size:20px;color:var(--txt);font-weight:700}
+  .page-h .code{
+    font-size:11.5px;color:var(--txt3);padding:2px 8px;border-radius:5px;
+    background:var(--card2);border:1px solid var(--border);
+  }
+  .page-h .sp{flex:1}
+
+  .idxrow{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-bottom:14px}
+  .idx{
+    background:var(--card);border:1px solid var(--border);border-radius:11px;
+    padding:12px 15px;position:relative;overflow:hidden;
+  }
+  body.theme-b .idx{backdrop-filter:blur(14px)}
+  .idx::after{
+    content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
+    background:var(--down);opacity:.7;
+  }
+  .idx .n{font-size:10.5px;color:var(--txt3);margin-bottom:4px}
+  .idx .v{font-size:19px;font-weight:700;color:var(--down);letter-spacing:.5px}
+  .idx .c{font-size:11px;color:var(--down);margin-top:2px}
+
+  .card{
+    background:var(--card);border:1px solid var(--border);border-radius:13px;
+    padding:15px 17px;margin-bottom:13px;
+  }
+  body.theme-b .card{backdrop-filter:blur(14px)}
+  body.theme-c .card{box-shadow:0 1px 3px rgba(20,40,80,.05),0 8px 24px rgba(20,40,80,.04)}
+  .card h3{
+    font-size:13.5px;color:var(--txt);margin-bottom:12px;
+    display:flex;align-items:center;gap:7px;font-weight:600;
+  }
+  .card h3 span{font-size:10.5px;color:var(--txt3);font-weight:normal;margin-left:auto}
+
+  .kline{
+    height:210px;border-radius:9px;position:relative;overflow:hidden;
+    background:var(--card2);display:flex;align-items:flex-end;gap:3px;padding:12px;
+  }
+  .bar{flex:1;border-radius:2px 2px 0 0;opacity:.85}
+
+  .tagrow{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
+  .tg{
+    font-size:11px;padding:4px 10px;border-radius:20px;
+    background:var(--primary-soft);color:var(--primary);border:1px solid transparent;
+  }
+  .tg.red{background:rgba(255,93,93,.12);color:var(--up)}
+  .tg.grn{background:rgba(46,204,143,.12);color:var(--down)}
+  .tg.amb{background:rgba(255,179,64,.12);color:var(--warn)}
+
+  /* 主题切换条 */
+  .switcher{
+    position:fixed;right:20px;bottom:20px;z-index:100;display:flex;gap:8px;
+    background:var(--card);border:1px solid var(--border);border-radius:11px;padding:7px;
+    box-shadow:0 8px 32px rgba(0,0,0,.35);
+  }
+  .switcher button{
+    padding:7px 15px;border-radius:7px;border:1px solid var(--border);
+    background:transparent;color:var(--txt2);font-size:12px;cursor:pointer;font-family:inherit;
+  }
+  .switcher button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+</style>
+</head>
+<body class="theme-a">
+
+<aside class="sb">
+  <div class="brand">
+    <div class="logo">📈</div>
+    <div class="brand-t"><b>量化工具</b><small>技术面 / K线与指标</small></div>
+  </div>
+
+  <div class="grp">
+    <div class="gh"><span class="ic">💼</span><span>持仓</span><span class="arw">▶</span></div>
+    <div class="subs">
+      <div class="si"><span class="dot"></span>持仓台账</div>
+      <div class="si"><span class="dot"></span>自选股</div>
+      <div class="si"><span class="dot"></span>推送设置</div>
+    </div>
+  </div>
+
+  <div class="grp on">
+    <div class="gh"><span class="ic">📈</span><span>技术面</span><span class="arw">▶</span></div>
+    <div class="subs">
+      <div class="si on"><span class="dot"></span>K线与指标</div>
+      <div class="si"><span class="dot"></span>形态诊断</div>
+      <div class="si"><span class="dot"></span>K线形态表</div>
+      <div class="si"><span class="dot"></span>画线</div>
+      <div class="si"><span class="dot"></span>盲测验证</div>
+    </div>
+  </div>
+
+  <div class="grp">
+    <div class="gh"><span class="ic">📰</span><span>消息面</span><span class="arw">▶</span></div>
+    <div class="subs">
+      <div class="si"><span class="dot"></span>新闻公告</div>
+      <div class="si"><span class="dot"></span>人气情绪</div>
+      <div class="si"><span class="dot"></span>多空辩论</div>
+    </div>
+  </div>
+
+  <div class="grp">
+    <div class="gh"><span class="ic">🎯</span><span>筹码面</span><span class="arw">▶</span></div>
+    <div class="subs">
+      <div class="si"><span class="dot"></span>股东户数</div>
+      <div class="si"><span class="dot"></span>成本分布·资金流</div>
+    </div>
+  </div>
+
+  <div class="grp">
+    <div class="gh"><span class="ic">🔍</span><span>选股</span><span class="arw">▶</span></div>
+    <div class="subs">
+      <div class="si"><span class="dot"></span>技术筛选</div>
+      <div class="si"><span class="dot"></span>条件选股</div>
+      <div class="si"><span class="dot"></span>公式选股</div>
+      <div class="si"><span class="dot"></span>批量对比</div>
+      <div class="si"><span class="dot"></span>智能推荐</div>
+    </div>
+  </div>
+
+  <div class="grp">
+    <div class="gh"><span class="ic">📝</span><span>总结</span><span class="arw">▶</span></div>
+    <div class="subs">
+      <div class="si"><span class="dot"></span>一页总结</div>
+      <div class="si"><span class="dot"></span>公司资料</div>
+    </div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="page-h">
+    <h1>宇晶股份</h1>
+    <span class="code">002943</span>
+    <span class="sp"></span>
+    <span style="font-size:11px;color:var(--txt3)">数据 2026-12-04</span>
+  </div>
+
+  <div class="idxrow">
+    <div class="idx"><div class="n">上证指数</div><div class="v">3618.69</div><div class="c">-1.24%</div></div>
+    <div class="idx"><div class="n">深证成指</div><div class="v">10701.06</div><div class="c">-3.03%</div></div>
+    <div class="idx"><div class="n">创业板指</div><div class="v">2354.09</div><div class="c">-4.48%</div></div>
+  </div>
+
+  <div class="card">
+    <h3>📊 K线 · 成交量 · MACD <span>4 年 · 含手续费滑点</span></h3>
+    <div class="kline" id="kl"></div>
+    <div class="tagrow">
+      <span class="tg grn">站上 60 日线</span>
+      <span class="tg grn">MACD 金叉</span>
+      <span class="tg grn">KDJ 金叉</span>
+      <span class="tg amb">KDJ J 值 96 超买</span>
+      <span class="tg red">距止损 13.8%</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>🎯 筹码集中度 <span>截至 2026-09-30</span></h3>
+    <div style="display:flex;gap:34px;flex-wrap:wrap;font-size:12.5px">
+      <div><div style="color:var(--txt3);font-size:10.5px;margin-bottom:3px">筹码状态</div>
+        <div style="font-size:20px;font-weight:700;color:var(--up)">分散加剧</div></div>
+      <div><div style="color:var(--txt3);font-size:10.5px;margin-bottom:3px">股东户数</div>
+        <div style="font-size:16px;font-weight:600">28,177</div>
+        <div style="font-size:10.5px;color:var(--down)">本期 -1.74%</div></div>
+      <div><div style="color:var(--txt3);font-size:10.5px;margin-bottom:3px">近 4 期累计</div>
+        <div style="font-size:16px;font-weight:600;color:var(--up)">+160.34%</div></div>
+      <div><div style="color:var(--txt3);font-size:10.5px;margin-bottom:3px">户均市值</div>
+        <div style="font-size:16px;font-weight:600">26.8 万</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="switcher">
+  <button class="on" onclick="setTheme('a',this)">A 深色提亮</button>
+  <button onclick="setTheme('b',this)">B 玻璃拟态</button>
+  <button onclick="setTheme('c',this)">C 浅色</button>
+</div>
+
+<script>
+// 支持 #theme-a / #theme-b / #theme-c 直接打开
+(function(){
+  const m = location.hash.match(/theme-([abc])/);
+  const t = m ? m[1] : 'a';
+  document.body.className = 'theme-' + t;
+  window.addEventListener('DOMContentLoaded', () => {
+    const idx = {'a':1,'b':2,'c':3}[t];
+    const b = document.querySelector('.switcher button:nth-child(' + idx + ')');
+    if (b) { document.querySelectorAll('.switcher button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); }
+  });
+})();
+
+function setTheme(t, btn){
+  document.body.className = 'theme-' + t;
+  document.querySelectorAll('.switcher button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+}
+// 生成假 K 线
+(function(){
+  const kl = document.getElementById('kl');
+  let h = 50;
+  for (let i = 0; i < 62; i++) {
+    h += (Math.random() - 0.48) * 13;
+    h = Math.max(14, Math.min(96, h));
+    const up = Math.random() > 0.45;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.height = h + '%';
+    const isUp = Math.random() > 0.5;
+    bar.style.background = isUp ? 'var(--up)' : 'var(--down)';
+    bar.style.opacity = 0.55 + Math.random() * 0.35;
+    kl.appendChild(bar);
+  }
+})();
+</script>
+</body>
+</html>
