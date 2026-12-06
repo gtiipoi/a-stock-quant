@@ -1132,7 +1132,7 @@
       </select>
       <input id="sLimit" class="mini" value="60" placeholder="数量">
       <label class="muted"><input type="checkbox" id="sTech" style="width:auto;vertical-align:middle"> 带技术面(前15只)</label>
-      <button onclick="runScreen()" id="btnScreen">筛选</button>
+      <button onclick="runTechScreen()" id="btnScreen">筛选</button>
       <button class="ghost" onclick="refreshSnapshot()">刷新行情快照</button>
     </div>
     <div class="prog" id="screenProg"><i></i></div>
@@ -8930,7 +8930,7 @@ function renderFundFlow(ff) {
 }
 
 /* ================= 全市场筛选 ================= */
-async function runScreen() {
+async function runTechScreen() {
   const q = new URLSearchParams();
   const numOf = id => {
     const el = document.getElementById(id);
@@ -9586,8 +9586,8 @@ function activateSub(sub) {
   if (sub === 'debate') { if (!document.getElementById('debateVerdict').dataset.done) { document.getElementById('debateVerdict').dataset.done = '1'; loadDebate(); } }
   if (sub === 'holders') { if (!document.getElementById('holdVerdict').dataset.done) { document.getElementById('holdVerdict').dataset.done = '1'; loadHolders(); } }
   if (sub === 'chip') { loadChipPage(); }
-  if (sub === 'screen') { if (!document.getElementById('screenResult') || !document.getElementById('screenResult').innerHTML) runScreen(); }
-  if (sub === 'screener') { if (!document.getElementById('scPresets').dataset.done) { document.getElementById('scPresets').dataset.done = '1'; loadScreenFields(); } }
+  if (sub === 'screen') { if (!document.getElementById('screenResult') || !document.getElementById('screenResult').innerHTML) runTechScreen(); }
+  if (sub === 'screener') { if (new URLSearchParams(location.search).get('run') === '1') setTimeout(runScreen, 500); if (!document.getElementById('scPresets').dataset.done) { document.getElementById('scPresets').dataset.done = '1'; loadScreenFields(); } }
   if (sub === 'formula') { if (!document.getElementById('fmExamples').dataset.done) { document.getElementById('fmExamples').dataset.done = '1'; loadFormulaExamples(); } }
   if (sub === 'batch') { }
   if (sub === 'recommend') { if (!document.getElementById('recommendResult').innerHTML) loadRecommend(); }
