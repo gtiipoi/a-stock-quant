@@ -1609,18 +1609,235 @@ async function loadStatus() {
   }
 }
 
-/* ================= 大盘 ================= */
+/* ================= 顶部指标条（按模块动态） ================= */
+var _topCache = {};   // 各模块的指标缓存，避免来回切页重复拉
+
+function _topCard(name, value, sub, color) {
+  return '<div class="idx"><div class="n">' + name + '</div>' +
+    '<div class="v"' + (color ? ' style="color:' + color + '"' : '') + '>' + value + '</div>' +
+    (sub ? '<div class="c" style="color:' + (color || '#8b98ac') + '">' + sub + '</div>' : '') +
+    '</div>';
+}
+
 async function loadIndex() {
+  // 按当前模块决定显示什么
+  var sub = curSub || '';
+  var grp = curGroup || '';
+  var bar = document.getElementById('indexbar');
+  if (!bar) return;
+
+  // ── 学习 / 总结：隐藏整个条 ──
+  if (grp === 'learn' || grp === 'summary') {
+    bar.style.display = 'none';
+    return;
+  }
+  bar.style.display = '';
+
+  // ── 今日 / 其他：大盘指数 ──
+  if (grp === 'today' || !grp) {
+    try {
+      const d = await jget('/api/index', 90000);
+      if (!d.ok) return;
+      bar.innerHTML = d.indexes.map(i => {
+        if (i.error) return '<div class="idx"><div class="n">' + i.name + '</div><div class="v">--</div><div class="c muted">取数失败</div></div>';
+        return '<div class="idx"><div class="n">' + i.name + '</div>' +
+          '<div class="v ' + clsSign(i.chg) + '">' + i.close + '</div>' +
+          '<div class="c ' + clsSign(i.chg) + '">' + fmtPct(i.chg) + '</div></div>';
+      }).join('');
+    } catch (e) {}
+    return;
+  }
+
+  // ── 纪律：分数 + 等级 + 违反数 ──
+  if (sub === 'discipline') {
+    if (_topCache.discipline) { renderDisciplineTop(_topCache.discipline); return; }
+    bar.innerHTML = _topCard('纪律', '…', '加载中');
+    try {
+      const d = await jget('/api/discipline', 300000);
+      if (d.ok) { _topCache.discipline = d; renderDisciplineTop(d); }
+    } catch (e) {}
+    return;
+  }
+
+  // ── 持仓台账：总资产 + 盈亏 + 仓位 ──
+  if (sub === 'positions') {
+    if (posReport) { renderPositionTop(posReport); return; }
+    bar.innerHTML = _topCard('持仓', '…', '加载中');
+    return;
+  }
+
+  // ── 自选股：涨跌统计 ──
+  if (sub === 'watch') {
+    var w = getWatch();
+    if (!w.length) { bar.innerHTML = _topCard('自选股', '0', '还没有自选'); return; }
+    renderWatchTop(w);
+    return;
+  }
+
+  // ── 预警雷达：各级数量 ──
+  if (sub === 'radar') {
+    if (_topCache.radar) { renderRadarTop(_topCache.radar); return; }
+    bar.innerHTML = _topCard('预警', '…', '扫描中');
+    return;
+  }
+
+  // ── 技术面：当前股票 ──
+  if (sub === 'single' || sub === 'shape' || sub === 'draw' || sub === 'forecast') {
+    renderStockTop();
+    return;
+  }
+
+  // ── 消息面公告：利好利空 ──
+  if (sub === 'notice') {
+    if (_topCache.notice) { renderNoticeTop(_topCache.notice); return; }
+    bar.innerHTML = _topCard('公告', '…', '加载中');
+    return;
+  }
+
+  // ── 筹码面：股东户数 ──
+  if (sub === 'holders' || sub === 'chip') {
+    renderChipsTop();
+    return;
+  }
+
+  // ── 选股/底部反转：市场涨跌家数 ──
+  if (sub === 'screen' || sub === 'screener' || sub === 'bottom' || sub === 'recommend') {
+    renderMarketTop();
+    return;
+  }
+
+  // ── 资金与公司：北向 + 两融 ──
+  if (grp === 'money') {
+    renderMoneyTop();
+    return;
+  }
+
+  // ── 兜底：大盘 ──
   try {
     const d = await jget('/api/index', 90000);
-    if (!d.ok) return;
-    document.getElementById('indexbar').innerHTML = d.indexes.map(i => {
-      if (i.error) return `<div class="idx"><div class="n">${i.name}</div><div class="v">--</div><div class="c muted">取数失败</div></div>`;
-      return `<div class="idx"><div class="n">${i.name}</div>
-        <div class="v ${clsSign(i.chg)}">${i.close}</div>
-        <div class="c ${clsSign(i.chg)}">${fmtPct(i.chg)}</div></div>`;
-    }).join('');
-  } catch (e) { /* 静默 */ }
+    if (d.ok) {
+      bar.innerHTML = d.indexes.slice(0, 3).map(i =>
+        i.error ? '' : _topCard(i.name, i.close, fmtPct(i.chg), i.chg >= 0 ? '#f87171' : '#4ade80')
+      ).join('');
+    }
+  } catch (e) {}
+}
+
+/* ── 各模块的渲染 ── */
+function renderDisciplineTop(d) {
+  var bar = document.getElementById('indexbar');
+  bar.innerHTML = [
+    _topCard('纪律分', d.score + ' <span style="font-size:11px">/100</span>', d.grade + ' 级', d.color),
+    _topCard('违反', d.violated_count + ' 条', '共 ' + d.total_rules + ' 条', '#f87171'),
+    _topCard('最弱', (function () {
+      var e = Object.entries(d.by_cat || {}).sort(function (a, b) { return a[1].pct - b[1].pct; })[0];
+      return e ? e[0] + ' ' + e[1].pct + '%' : '—';
+    })(), '', '#fbbf24'),
+  ].join('');
+}
+
+function renderPositionTop(r) {
+  var bar = document.getElementById('indexbar');
+  var pnl = r.total_pnl || 0;
+  var col = pnl >= 0 ? '#f87171' : '#4ade80';
+  bar.innerHTML = [
+    _topCard('总资产', (r.total_asset || 0).toLocaleString(), '', '#d7dee8'),
+    _topCard('总盈亏', (pnl >= 0 ? '+' : '') + Math.round(pnl).toLocaleString(),
+             (r.total_pnl_pct >= 0 ? '+' : '') + (r.total_pnl_pct || 0) + '%', col),
+    _topCard('仓位', (r.position_pct || 0) + '%',
+             '现金 ' + Math.round(r.cash || 0), (r.position_pct || 0) > 80 ? '#fbbf24' : '#8b98ac'),
+  ].join('');
+}
+
+function renderWatchTop(codes) {
+  var bar = document.getElementById('indexbar');
+  var cacheKey = 'watch_' + codes.join(',');
+  if (_topCache[cacheKey]) {
+    var rows = _topCache[cacheKey];
+    var up = rows.filter(function (x) { return (x.pct || 0) > 0; }).length;
+    var down = rows.filter(function (x) { return (x.pct || 0) < 0; }).length;
+    var avg = rows.length ? rows.reduce(function (s, x) { return s + (x.pct || 0); }, 0) / rows.length : 0;
+    bar.innerHTML = [
+      _topCard('自选', rows.length + ' 只', '', '#d7dee8'),
+      _topCard('涨 / 跌', '<span style="color:#f87171">' + up + '</span> / <span style="color:#4ade80">' + down + '</span>', '', '#8b98ac'),
+      _topCard('平均涨幅', (avg >= 0 ? '+' : '') + avg.toFixed(2) + '%', '', avg >= 0 ? '#f87171' : '#4ade80'),
+    ].join('');
+    return;
+  }
+  bar.innerHTML = _topCard('自选', codes.length + ' 只', '计算中…');
+  jget('/api/batch?codes=' + encodeURIComponent(codes.slice(0, 20).join(',')) + '&years=1', 300000)
+    .then(function (d) {
+      if (d.results) { _topCache[cacheKey] = d.results; renderWatchTop(codes); }
+    }).catch(function () {});
+}
+
+function renderRadarTop(d) {
+  var bar = document.getElementById('indexbar');
+  var cnt = { critical: 0, danger: 0, warning: 0, normal: 0 };
+  (d.items || []).forEach(function (x) { cnt[x.level] = (cnt[x.level] || 0) + 1; });
+  bar.innerHTML = [
+    _topCard('🔴 危急', cnt.critical || 0, '', '#f87171'),
+    _topCard('🟠 接近止损', cnt.danger || 0, '', '#fb923c'),
+    _topCard('🟡 到减仓', cnt.warning || 0, '', '#fbbf24'),
+    _topCard('⚪ 正常', cnt.normal || 0, '', '#4ade80'),
+  ].join('');
+}
+
+function renderStockTop() {
+  var bar = document.getElementById('indexbar');
+  var d = state.lastAnalyze;
+  if (!d) { bar.innerHTML = _topCard('当前股票', '…', '等待分析'); return; }
+  var chg = d.change_pct || 0;
+  bar.innerHTML = [
+    _topCard((d.name || '') + ' ' + (d.code || ''), d.price || '—',
+             (chg >= 0 ? '+' : '') + chg + '%', chg >= 0 ? '#f87171' : '#4ade80'),
+    _topCard('评级', d.rating || '—', '分 ' + (d.score || 0),
+             (d.score || 0) >= 3 ? '#f87171' : (d.score || 0) <= -3 ? '#4ade80' : '#fbbf24'),
+    _topCard('MA20 / MA60', (d.ma20 || '—') + ' / ' + (d.ma60 || '—'), '', '#8b98ac'),
+  ].join('');
+}
+
+function renderNoticeTop(d) {
+  var bar = document.getElementById('indexbar');
+  var s = d.stat || {};
+  bar.innerHTML = [
+    _topCard('公告', d.total + ' 条', '', '#d7dee8'),
+    _topCard('利好', s.good || 0, '', '#f87171'),
+    _topCard('利空', s.bad || 0, '', '#4ade80'),
+  ].join('');
+}
+
+function renderChipsTop() {
+  var bar = document.getElementById('indexbar');
+  bar.innerHTML = _topCard('筹码', '查看下方', '股东户数 / 集中度');
+}
+
+function renderMarketTop() {
+  var bar = document.getElementById('indexbar');
+  if (_topCache.market) {
+    var m = _topCache.market;
+    bar.innerHTML = [
+      _topCard('涨 / 跌', '<span style="color:#f87171">' + (m.up || 0) + '</span> / <span style="color:#4ade80">' + (m.down || 0) + '</span>', '', '#8b98ac'),
+      _topCard('涨停', m.limit_up || 0, '', '#f87171'),
+      _topCard('跌停', m.limit_down || 0, '', '#4ade80'),
+    ].join('');
+    return;
+  }
+  bar.innerHTML = _topCard('市场', '统计中…');
+  jget('/api/snapshot', 120000).then(function (d) {
+    if (d.ok) {
+      var rows = d.rows || [];
+      var up = rows.filter(function (x) { return (x.pct || 0) > 0; }).length;
+      var down = rows.filter(function (x) { return (x.pct || 0) < 0; }).length;
+      _topCache.market = { up: up, down: down, limit_up: 0, limit_down: 0 };
+      renderMarketTop();
+    }
+  }).catch(function () {});
+}
+
+function renderMoneyTop() {
+  var bar = document.getElementById('indexbar');
+  bar.innerHTML = _topCard('资金面', '查看下方', '北向 / 两融 / 大宗');
 }
 
 /* ================= 搜索（通用绑定） ================= */
@@ -4585,6 +4802,8 @@ async function loadRadar() {
   try {
     var d = await jget('/api/radar', 300000);
     if (!d.ok) { box.innerHTML = '<div style="color:#f87171;padding:20px">' + d.error + '</div>'; return; }
+    _topCache.radar = d;
+    if (curSub === 'radar') renderRadarTop(d);
 
     if (!d.count) {
       box.innerHTML = '<div class="card"><div style="text-align:center;padding:40px;' +
@@ -5132,6 +5351,8 @@ async function loadNotice(cat) {
     var d = await jget('/api/notice?code=' + encodeURIComponent(code) + '&limit=300', 200000);
     if (!d.ok) { tag.textContent = '❌ ' + d.error; list.innerHTML = ''; return; }
     ntData = d;
+    _topCache.notice = d;
+    if (curSub === 'notice') renderNoticeTop(d);
     tag.textContent = d.total + ' 条';
     stat.innerHTML = '<span style="color:#f87171">利好 ' + d.stat.good + '</span>　' +
       '<span style="color:#4ade80">利空 ' + d.stat.bad + '</span>　' +
@@ -8747,6 +8968,7 @@ function switchTab(t) {
 
 
   activateSub(curSub);
+  loadIndex();   // 顶部指标跟着切换
 }
 
 /* 渲染侧边栏目录 */
