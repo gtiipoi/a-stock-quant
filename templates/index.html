@@ -308,13 +308,8 @@
           <div class="ttl" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <span>K线 · 成交量 · MACD</span>
             <span style="margin-left:auto;display:flex;gap:10px;font-size:11px;font-weight:normal;color:#8b98ac">
-              <button class="ghost" onclick="openBigChart()" title="放大成全屏超级图"
-                style="padding:2px 9px;font-size:11px;line-height:1.4">⛶ 放大</button>
-              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="boll" onchange="toggleLayer('boll')"> 布林带</label>
-              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="pattern" onchange="toggleLayer('pattern')"> 形态</label>
-              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="draw" onchange="toggleLayer('draw')"> 画线</label>
-              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="cyq" onchange="toggleLayer('cyq')"> 筹码峰</label>
-              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="levels" onchange="toggleLayer('levels')"> 关键位</label>
+              <button class="ghost" onclick="openBigChart()" title="放大看超级图（可切日/周/月K + 叠加图层）"
+                style="padding:3px 11px;font-size:11.5px;line-height:1.4">⛶ 放大</button>
             </span>
           </div>
           <div id="mainchart"></div>
@@ -1518,17 +1513,8 @@ function renderEquity(d) {
 /* ================= 主图：K线 + 量 + MACD + 买卖点 ================= */
 
 /* ================= K线图层叠加 ================= */
-if (!state.layers) state.layers = { boll: false, pattern: false, draw: false, cyq: false, levels: false };
 if (!state.layerData) state.layerData = {};
 
-async function toggleLayer(name) {
-  const on = !!document.querySelector(`.layer-cb[data-layer="${name}"]`)?.checked;
-  state.layers[name] = on;
-  if (on && !state.layerData[name]) {
-    await loadLayerData(name);
-  }
-  applyLayers();
-}
 
 async function loadLayerData(name) {
   const code = state.code;
@@ -1555,119 +1541,147 @@ async function loadLayerData(name) {
   }
 }
 
-function applyLayers() {
-  if (!chartMain || !state.lastAnalyze) return;
-  const d = state.lastAnalyze;
-  const dates = d.dates || [];
-  if (!dates.length) return;
 
-  const lines = [];   // markLine 用
-  const series = [];  // 额外 series
 
-  // ── 布林带 ──
-  if (state.layers.boll && d.indicators) {
-    const ind = d.indicators;
-    // 从 kline 自己重算布林（analyze 不一定带）
-    const closes = d.kline.map(k => k[1]);
-    const n = 20;
-    const up = [], mid = [], low = [];
-    for (let i = 0; i < closes.length; i++) {
-      if (i < n - 1) { up.push(null); mid.push(null); low.push(null); continue; }
-      const seg = closes.slice(i - n + 1, i + 1);
-      const m = seg.reduce((a, b) => a + b, 0) / n;
-      const sd = Math.sqrt(seg.reduce((a, b) => a + (b - m) ** 2, 0) / n);
-      mid.push(+m.toFixed(2));
-      up.push(+(m + 2 * sd).toFixed(2));
-      low.push(+(m - 2 * sd).toFixed(2));
-    }
-    // 存起来，后面按 name 改 data（不新增 series）
-    window._bollData = { up, mid, low };
-  } else {
-    window._bollData = null;
-  }
 
-  // ── 形态：颈线 + 目标位 ──
-  const pat = state.layerData.pattern;
-  if (state.layers.pattern && pat && pat.patterns) {
-    pat.patterns.slice(0, 2).forEach(p => {
-      if (p.neckline) {
-        lines.push({ yAxis: p.neckline, name: p.name + ' 颈线',
-          lineStyle: { color: '#a78bfa', width: 1.5, type: 'solid' },
-          label: { formatter: p.name + '颈线 ' + p.neckline, color: '#a78bfa', fontSize: 10 } });
-      }
-      if (p.target) {
-        lines.push({ yAxis: p.target, name: p.name + ' 目标',
-          lineStyle: { color: 'rgba(167,139,250,.5)', width: 1, type: 'dashed' },
-          label: { formatter: '目标 ' + p.target, color: '#a78bfa', fontSize: 10 } });
-      }
-    });
-  }
+/* 5日分时走势（同花顺风格：连续分钟连线 + 均价线 + 每日分隔） */
+let _bigMinCache = { code: null, data: null, ts: 0 };
 
-  // ── 画线：支撑/压力/趋势线 ──
-  const dr = state.layerData.draw;
-  if (state.layers.draw && dr && dr.lines) {
-    dr.lines.forEach(L => {
-      if (L.kind === 'horizontal' && L.price) {
-        lines.push({ yAxis: L.price, name: L.name || '水平线',
-          lineStyle: { color: 'rgba(56,189,248,.6)', width: 1, type: 'dotted' },
-          label: { formatter: (L.name || '') + ' ' + L.price, color: '#38bdf8', fontSize: 9 } });
-      }
-    });
-  }
+async function renderBigIntraday() {
+  if (!chartBig) return;
+  const code = state.code;
+  document.getElementById('bigTitle').textContent =
+    (state.lastAnalyze?.name || '') + ' ' + code + ' · 5日分时';
+  document.getElementById('bigTip').textContent = '加载分钟数据…';
 
-  // ── 筹码峰：最重的 3 个价位 ──
-  const cyq = state.layerData.cyq;
-  if (state.layers.cyq && cyq && cyq.peaks) {
-    cyq.peaks.slice(0, 3).forEach((pk, i) => {
-      lines.push({ yAxis: pk.price, name: '筹码峰',
-        lineStyle: { color: 'rgba(251,146,60,' + (i === 0 ? 0.9 : 0.45) + ')', width: i === 0 ? 2 : 1, type: 'dashed' },
-        label: { formatter: '筹码峰 ' + pk.price, color: '#fb923c', fontSize: 9 } });
-    });
-  }
-
-  // ── 关键位：止损/目标/压力/支撑 ──
-  const lv = state.layerData.levels;
-  if (state.layers.levels && lv) {
-    if (lv.stop?.price) {
-      lines.push({ yAxis: lv.stop.price, name: '止损',
-        lineStyle: { color: 'rgba(248,113,113,.85)', width: 1.5, type: 'solid' },
-        label: { formatter: '止损 ' + lv.stop.price, color: '#f87171', fontSize: 10 } });
-    }
-    if (lv.primary_target?.price) {
-      lines.push({ yAxis: lv.primary_target.price, name: '目标',
-        lineStyle: { color: 'rgba(74,222,128,.85)', width: 1.5, type: 'solid' },
-        label: { formatter: '目标 ' + lv.primary_target.price, color: '#4ade80', fontSize: 10 } });
+  let d = _bigMinCache.data;
+  if (!d || _bigMinCache.code !== code || Date.now() - _bigMinCache.ts > 60000) {
+    try {
+      d = await jget(`/api/minute?code=${encodeURIComponent(code)}&period=1&days=5`, 180000);
+      if (!d.ok) { document.getElementById('bigTip').textContent = '❌ ' + (d.error || '失败'); return; }
+      _bigMinCache = { code, data: d, ts: Date.now() };
+    } catch (e) {
+      document.getElementById('bigTip').textContent = '❌ ' + e.message;
+      return;
     }
   }
 
-  // ── 应用到图（增量，不合并旧配置）──
-  const existingNames = ['BOLL上', 'BOLL中', 'BOLL下'];
-  // 先清掉旧的图层 series（保留原有 K线/MA/买卖点/量/MACD）
-  const baseCount = 8;   // 原 series 数量
-  const opt = {
-    series: series.length ? series : [],
-  };
-  // 用 notMerge=false 增量更新第 1 个 series 的 markLine
-  chartMain.setOption({
+  // 取最近 5 个交易日
+  const allDates = d.dates || [];
+  const daySet = [...new Set(allDates.map(x => x.slice(0, 10)))];
+  const keep = daySet.slice(-5);
+  const idx = [];
+  allDates.forEach((t, i) => { if (keep.includes(t.slice(0, 10))) idx.push(i); });
+  if (!idx.length) { document.getElementById('bigTip').textContent = '没有分钟数据'; return; }
+
+  const times = idx.map(i => allDates[i]);
+  const closes = idx.map(i => d.kline[i][1]);
+  const vols = idx.map(i => d.volume[i] || 0);
+
+  // 均价线（每日单独算 VWAP，重置）
+  const avg = [];
+  let curDay = '', cumAmt = 0, cumVol = 0;
+  times.forEach((t, i) => {
+    const day = t.slice(0, 10);
+    if (day !== curDay) { curDay = day; cumAmt = 0; cumVol = 0; }
+    // 用 close * volume 近似当日成交额
+    cumAmt += closes[i] * vols[i];
+    cumVol += vols[i];
+    avg.push(cumVol > 0 ? +(cumAmt / cumVol).toFixed(3) : null);
+  });
+
+  // 每日分隔线 + 日期标签（按索引预算，避免重复）
+  const sepLines = [];
+  const dayLabels = times.map(() => '');
+  let prevDay = null;
+  times.forEach((t, i) => {
+    const day = t.slice(0, 10);
+    if (day !== prevDay) {
+      dayLabels[i] = day.slice(5);            // 每天第一根标日期
+      if (prevDay) {
+        sepLines.push({ xAxis: i, name: day.slice(5),
+          lineStyle: { color: 'rgba(120,140,170,.3)', width: 1, type: 'dashed' },
+          label: { formatter: day.slice(5), color: '#8b98ac', fontSize: 10, position: 'insideEndTop' } });
+      }
+      prevDay = day;
+    }
+  });
+
+  const last = closes[closes.length - 1];
+  const first = closes[0];
+  const up = last >= first;
+  const priceColor = up ? '#f87171' : '#4ade80';
+
+  document.getElementById('bigTip').textContent =
+    `${keep.length} 个交易日 · ${times.length} 根分钟 · 首 ${first} → 末 ${last}（${((last/first-1)*100).toFixed(2)}%）`;
+
+  chartBig.setOption({
+    backgroundColor: 'transparent',
+    animation: false,
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'cross' },
+      backgroundColor: 'rgba(20,26,38,.96)', borderColor: '#2a3444',
+      textStyle: { color: '#d7dee8', fontSize: 12 },
+      formatter: ps => {
+        const i = ps[0].dataIndex;
+        return `${times[i]}<br>价格 <b style="color:${priceColor}">${closes[i]}</b>`
+          + `<br>均价 ${avg[i] ?? '--'}`;
+      }
+    },
+    legend: { data: ['价格', '均价'], textStyle: { color: '#8b98ac', fontSize: 11 },
+      top: 4, right: 30 },
+    grid: [
+      { left: 60, right: 24, top: 50, height: '58%' },
+      { left: 60, right: 24, top: '74%', height: '16%' }
+    ],
+    xAxis: [
+      { type: 'category', data: times, gridIndex: 0,
+        axisLine: { lineStyle: { color: '#333' } },
+        axisLabel: {
+          color: '#7b8798', fontSize: 10, interval: 0,
+          formatter: (v, i) => dayLabels[i] || '',
+          margin: 8
+        },
+        axisPointer: { label: { show: false } } },
+      { type: 'category', data: times, gridIndex: 1,
+        axisLine: { lineStyle: { color: '#333' } },
+        axisLabel: {
+          color: '#8b98ac', fontSize: 10, interval: 0,
+          formatter: (v, i) => dayLabels[i] || ''
+        } }
+    ],
+    yAxis: [
+      { scale: true, gridIndex: 0, splitLine: { lineStyle: { color: '#1d2636' } },
+        axisLabel: { color: '#8b98ac', fontSize: 11 } },
+      { scale: true, gridIndex: 1, splitNumber: 2, splitLine: { show: false },
+        axisLabel: { color: '#8b98ac', fontSize: 10, formatter: v => (v / 10000).toFixed(0) + '万' } }
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 }
+    ],
     series: [
-      { name: 'K线', markLine: lines.length ? {
+      { name: '价格', type: 'line', data: closes, xAxisIndex: 0, yAxisIndex: 0,
+        showSymbol: false, smooth: false,
+        lineStyle: { width: 1.6, color: priceColor },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: up ? 'rgba(248,113,113,.18)' : 'rgba(74,222,128,.18)' },
+          { offset: 1, color: 'rgba(0,0,0,0)' }
+        ]) },
+        markLine: {
           symbol: 'none', silent: true, animation: false,
           lineStyle: { width: 1 },
-          data: lines,
-        } : { data: [] } }
+          data: sepLines
+        } },
+      { name: '均价', type: 'line', data: avg, xAxisIndex: 0, yAxisIndex: 0,
+        showSymbol: false, smooth: true,
+        lineStyle: { width: 1.2, color: '#fbbf24' } },
+      { name: '成交量', type: 'bar', data: vols.map((v, i) => ({
+          value: v,
+          itemStyle: { color: i > 0 && closes[i] >= closes[i - 1] ? 'rgba(248,113,113,.5)' : 'rgba(74,222,128,.5)' }
+        })), xAxisIndex: 1, yAxisIndex: 1 }
     ]
-  }, false);
-  // 布林带：按 name 改 data（series 已预留在 renderMainChart 里，不会错位）
-  const bd = window._bollData;
-  chartMain.setOption({
-    series: [
-      { name: 'BOLL上', data: (state.layers.boll && bd) ? bd.up : [] },
-      { name: 'BOLL中', data: (state.layers.boll && bd) ? bd.mid : [] },
-      { name: 'BOLL下', data: (state.layers.boll && bd) ? bd.low : [] },
-    ]
-  }, false);
+  }, true);
 }
-
 
 /* ================= K线放大弹窗（超级图） ================= */
 let chartBig = null;
@@ -1762,6 +1776,7 @@ function aggregateK(d, mode) {
 
 function renderBigChart() {
   if (!chartBig || !state.lastAnalyze) return;
+  if (bigState.period === '5day') { renderBigIntraday(); return; }
   const d = state.lastAnalyze;
   const agg = aggregateK(d, bigState.period);
   if (!agg || !agg.dates.length) return;
@@ -1960,7 +1975,7 @@ function renderMainChart(d) {
       { name: 'DIF', type: 'line', data: d.dif, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#fbbf24' } },
       { name: 'DEA', type: 'line', data: d.dea, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#2b7aee' } }
 ,
-        // 图层占位：布林带（勾选后由 applyLayers 填 data，不新增 series 避免错位）
+        // 图层占位：布林带（大图弹窗用，这里留空占位以保持 series 索引稳定）
         { name: 'BOLL上', type: 'line', data: [], xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
           lineStyle: { width: 1, color: 'rgba(251,191,36,.6)', type: 'dashed' } },
         { name: 'BOLL中', type: 'line', data: [], xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
@@ -5640,22 +5655,6 @@ setTimeout(function initFromHash() {
     }, 5000);
   }
 
-  // ?layers=boll,pattern,draw,cyq,levels  预设图层
-  const ly = qp.get("layers");
-  if (ly) {
-    const names = ly.split(",").map(x => x.trim()).filter(Boolean);
-    setTimeout(async () => {
-      for (const n of names) {
-        const cb = document.querySelector('.layer-cb[data-layer="' + n + '"]');
-        if (cb) { cb.checked = true; state.layers[n] = true; }
-      }
-      for (const n of names) {
-        if (!state.layerData[n]) await loadLayerData(n);
-      }
-      applyLayers();
-    }, 4000);
-  }
-
   if (mp) setTimeout(() => loadMinute(mp), 1200);
   const sc = qp.get('scroll');
   if (sc) {
@@ -5708,7 +5707,7 @@ setTimeout(function initFromHash() {
         <b id="bigTitle" style="font-size:14px;color:#fff">超级图</b>
         <span style="display:flex;gap:5px">
           <button class="tab big-p active" data-p="day" onclick="bigPeriod('day')">日K</button>
-          <button class="tab big-p" data-p="5day" onclick="bigPeriod('5day')">5日K</button>
+          <button class="tab big-p" data-p="5day" onclick="bigPeriod('5day')">5日</button>
           <button class="tab big-p" data-p="week" onclick="bigPeriod('week')">周K</button>
           <button class="tab big-p" data-p="month" onclick="bigPeriod('month')">月K</button>
         </span>

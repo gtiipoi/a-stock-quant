@@ -2260,7 +2260,15 @@ def api_minute():
         bt_ma = mk.intraday_backtest(df, mode="ma")
         bt_orb = mk.intraday_backtest(df, mode="orb")
         df2 = compute_indicators(df.copy())
-        tail = df2.iloc[-config.MINUTE_TAIL_BARS:]
+        # days 参数：取最近 N 天（用于 5 日分时图）
+        _days = int(request.args.get("days", 0) or 0)
+        if _days > 0:
+            _dfd = df2.copy()
+            _dfd["_d"] = _dfd["date"].astype(str).str.slice(0, 10)
+            _keep = sorted(_dfd["_d"].unique())[-_days:]
+            tail = _dfd[_dfd["_d"].isin(_keep)].drop(columns=["_d"])
+        else:
+            tail = df2.iloc[-config.MINUTE_TAIL_BARS:]
         return jsonify({
             "ok": True, "code": code, "name": stock_name(code), "period": period,
             "bars": len(df),
