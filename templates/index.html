@@ -655,6 +655,44 @@
     </div>
   </div>
 
+
+  <!-- ============ 仓位计算器 ============ -->
+  <div id="tab-sizing" style="display:none">
+    <div class="card">
+      <h3>仓位计算器 <span>按纪律算：单票 ≤30%、单笔亏损 ≤3%</span></h3>
+      <div class="bar" style="margin-bottom:10px;flex-wrap:wrap">
+        <label class="muted">总资金
+          <input id="szCap" class="mini" style="width:90px" placeholder="自动">
+        </label>
+        <label class="muted">买入价
+          <input id="szPrice" class="mini" style="width:80px" placeholder="自动">
+        </label>
+        <label class="muted">止损价
+          <input id="szStop" class="mini" style="width:80px" placeholder="自动">
+        </label>
+      </div>
+      <div class="bar" style="margin-bottom:10px;flex-wrap:wrap">
+        <label class="muted">单票上限
+          <select id="szPosPct">
+            <option value="30" selected>30%（纪律标准）</option>
+            <option value="20">20%（保守）</option>
+            <option value="50">50%（激进，不建议）</option>
+          </select>
+        </label>
+        <label class="muted">单笔亏损上限
+          <select id="szLossPct">
+            <option value="3" selected>3%（纪律标准）</option>
+            <option value="2">2%（更严）</option>
+            <option value="5">5%（宽松）</option>
+          </select>
+        </label>
+        <button onclick="calcSizing()">算一下</button>
+        <button class="ghost" onclick="calcSizing(true)">用当前股票</button>
+      </div>
+      <div id="szResult"><div class="muted">填价格后点「算一下」，或点「用当前股票」自动带出</div></div>
+    </div>
+  </div>
+
   <!-- ============ 预警雷达 ============ -->
   <div id="tab-radar" style="display:none">
     <div id="rdBox"><div class="muted" style="padding:30px;text-align:center">
@@ -5079,6 +5117,106 @@ function renderBottomList(items) {
   }).join('');
 }
 
+
+
+/* ================= 仓位计算器 ================= */
+async function calcSizing(useCurrent) {
+  var box = document.getElementById('szResult');
+  // 资金：优先用输入框，否则用持仓页算出来的总资产
+  var cap = parseFloat(document.getElementById('szCap').value) || '';
+  if (!cap && window.posReport && posReport.total_asset) cap = posReport.total_asset;
+  var price = parseFloat(document.getElementById('szPrice').value) || '';
+  var stop = parseFloat(document.getElementById('szStop').value) || '';
+  var posPct = document.getElementById('szPosPct').value;
+  var lossPct = document.getElementById('szLossPct').value;
+
+  var url = '/api/sizing?max_pos_pct=' + posPct + '&max_loss_pct=' + lossPct;
+  if (cap) url += '&capital=' + cap;
+  if (price) url += '&price=' + price;
+  if (stop) url += '&stop=' + stop;
+  if (useCurrent || !price) {
+    var code = state.code || (document.getElementById('code') || {}).value;
+    if (!code) { toast('先选一只股票', 'warn'); return; }
+    url += '&code=' + encodeURIComponent(code);
+  }
+
+  box.innerHTML = '<div class="muted">计算中…</div>';
+  try {
+    var d = await jget(url, 120000);
+    renderSizing(d);
+  } catch (e) {
+    box.innerHTML = '<div style="color:#f87171">' + e.message + '</div>';
+  }
+}
+
+function renderSizing(d) {
+  var box = document.getElementById('szResult');
+  if (!d.ok) {
+    var extra = '';
+    if (d.shares_by_pos !== undefined) {
+      extra = '<div style="margin-top:8px;font-size:11.5px;color:#8b98ac">' +
+        '按仓位 30%：' + d.shares_by_pos + ' 股　·　' +
+        '按亏损 3%：' + d.shares_by_loss + ' 股　·　' +
+        '单票金额上限：' + (d.max_amount || 0).toLocaleString() + ' 元</div>';
+    }
+    box.innerHTML = '<div style="padding:14px;background:rgba(248,113,113,.08);' +
+      'border-left:3px solid #f87171;border-radius:6px">' +
+      '<div style="color:#f87171;font-size:13px">' + d.error + '</div>' + extra + '</div>';
+    return;
+  }
+
+  var lossCol = d.real_loss_pct <= 3 ? '#4ade80' : '#f87171';
+
+  box.innerHTML =
+    // 核心数字
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));' +
+      'gap:10px;margin-bottom:14px">' +
+      big('最多能买', d.shares + ' 股', '#4ade80', 'A股最小 100 股') +
+      big('要花多少钱', d.total.toLocaleString() + ' 元',
+          d.position_pct > 30 ? '#f87171' : '#d7dee8', '占总资金 ' + d.position_pct + '%') +
+      big('跌到止损亏', d.real_loss + ' 元', lossCol, '占资金 ' + d.real_loss_pct + '%') +
+    '</div>' +
+
+    // 明细表
+    '<div style="font-size:12px;color:#8b98ac;margin-bottom:6px">明细</div>' +
+    '<div style="display:flex;flex-direction:column;gap:0">' +
+      row2('买入价', d.stop_estimated ? '按 8% 估算止损' : '', null) +
+      row2('成本', d.cost.toLocaleString() + ' 元', null) +
+      row2('手续费（万0.86 + 过户费）', d.fee + ' 元', null) +
+      row2('合计', d.total.toLocaleString() + ' 元', '#d7dee8') +
+      row2('剩余现金', d.cash_left.toLocaleString() + ' 元（' + d.cash_left_pct + '%）', '#8b98ac') +
+      row2('止损价', d.stop + ' 元（' + d.stop_pct + '%）', '#f87171') +
+      row2('保本价', d.breakeven + ' 元（+' + d.breakeven_pct + '%）', '#fbbf24') +
+    '</div>' +
+
+    // 限制说明
+    '<div style="margin-top:12px;padding:10px 13px;background:#161d2b;border-radius:7px;' +
+      'font-size:11.5px;color:#9aa7b8;line-height:1.9">' +
+      '<b style="color:#fbbf24">为什么是 ' + d.shares + ' 股：</b><br>' +
+      '按仓位上限（' + d.max_amount.toLocaleString() + ' 元）能买 ' + d.shares_by_pos + ' 股；' +
+      '按亏损上限（' + d.max_loss.toLocaleString() + ' 元）能买 ' + d.shares_by_loss + ' 股。<br>' +
+      '取更严的，就是 <b style="color:#4ade80">' + d.shares + ' 股</b>' +
+      '（受「' + d.limited_by + '」限制）。' +
+    '</div>';
+  if (window.dshFadeIn) dshFadeIn(box);
+}
+
+function big(label, value, color, sub) {
+  return '<div style="padding:12px 14px;background:#161d2b;border:1px solid #232d3f;' +
+    'border-radius:9px"><div style="font-size:10.5px;color:#6b7688">' + label + '</div>' +
+    '<div style="font-size:19px;color:' + color + ';font-weight:700;margin:3px 0">' +
+    value + '</div>' +
+    '<div style="font-size:10.5px;color:#6b7688">' + sub + '</div></div>';
+}
+
+function row2(k, v, color) {
+  if (!v) return '<div style="padding:6px 0;font-size:11.5px;color:#6b7688">' + k + '</div>';
+  return '<div style="display:flex;justify-content:space-between;padding:7px 0;' +
+    'border-bottom:1px dashed #1b2330;font-size:12px">' +
+    '<span style="color:#8b98ac">' + k + '</span>' +
+    '<span style="color:' + (color || '#d7dee8') + '">' + v + '</span></div>';
+}
+
 /* ================= 复盘时间轴 ================= */
 async function loadTimeline(force) {
   var box = document.getElementById('tlBox');
@@ -9109,6 +9247,7 @@ var GROUPS = {
       { id: 'corr', label: '相关性分析' },
       { id: 'journal', label: '交易日志' },
       { id: 'timeline', label: '复盘时间轴' },
+      { id: 'sizing', label: '仓位计算器' },
       { id: 'radar', label: '预警雷达' },
       { id: 'cost', label: '持仓成本' },
       { id: 'import', label: '导入导出' },
@@ -9209,6 +9348,14 @@ function activateSub(sub) {
     }
   }
     refreshCoverage();
+  if (sub === 'sizing') {
+    var szr = document.getElementById('szResult');
+    if (szr && !szr.dataset.done) {
+      szr.dataset.done = '1';
+      document.getElementById('szPrice').value = '';
+    if (new URLSearchParams(location.search).get('sz') === '1') setTimeout(function(){ calcSizing(true); }, 400);
+    }
+  }
   if (sub === 'timeline') {
     if (!document.getElementById('tlBox').dataset.done) {
       document.getElementById('tlBox').dataset.done = '1'; loadTimeline();

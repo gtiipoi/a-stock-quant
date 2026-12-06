@@ -2432,6 +2432,77 @@ def api_life_events():
 
 
 
+
+
+@app.route("/api/sizing")
+def api_sizing():
+    """仓位计算器：按纪律算最多能买几股"""
+    import sizing as SZ
+
+    def _f(name, default=None):
+        v = request.args.get(name)
+        if v is None or v == "":
+            return default
+        try:
+            return float(v)
+        except Exception:
+            return default
+
+    capital = _f("capital")
+    price = _f("price")
+    stop = _f("stop")
+
+    # 不填资金就自己算总资产 = 现金 + 持仓市值（拿不到现价用成本）
+    if capital is None:
+        try:
+            import positions as P
+            import quant as Q
+            acc = P.get_account() or {}
+            total = float(acc.get("cash") or 0)
+            for it in P.load_items():
+                sh = int(it.get("shares") or 0)
+                if sh <= 0:
+                    continue
+                px = float(it.get("cost") or 0)
+                try:
+                    q = Q.load_data(it.get("code"))
+                    px = float(q.iloc[-1]["close"])
+                except Exception:
+                    pass
+                total += sh * px
+            capital = total if total > 0 else float(acc.get("capital") or 0)
+        except Exception:
+            capital = 0
+
+    # 不填价格/止损就用当前股票的
+    code = (request.args.get("code") or "").strip()
+    if code and (price is None or stop is None):
+        try:
+            import quant as Q
+            df = Q.compute_indicators(Q.ensure_columns(Q.load_data(code)))
+            last = df.iloc[-1]
+            if price is None:
+                price = float(last["close"])
+            if stop is None:
+                try:
+                    plan = Q.trade_plan(df, 100000, 2.0) or {}
+                    stop = float((plan.get("stop") or {}).get("price") or 0) or None
+                except Exception:
+                    stop = None
+        except Exception:
+            pass
+
+    if price is None:
+        return jsonify({"ok": False, "error": "要买哪只票？给我代码或买入价"})
+
+    max_pos = _f("max_pos_pct", 30.0)
+    max_loss = _f("max_loss_pct", 3.0)
+    try:
+        return jsonify(SZ.calc(capital, price, stop, max_pos, max_loss))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def api_status():
     """自检：数据源可用性 / 本地缓存数 / akshare 版本"""
