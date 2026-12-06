@@ -2143,6 +2143,17 @@ def api_review():
 
 
 # ---------------- 金融知识库 ----------------
+
+
+@app.route("/api/knowledge/about")
+def api_kb_about():
+    import knowledge as KB
+    try:
+        return jsonify(KB.about())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
 @app.route("/api/knowledge/overview")
 def api_kb_overview():
     import knowledge as KB
