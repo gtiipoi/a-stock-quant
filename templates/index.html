@@ -305,7 +305,16 @@
       <!-- ================= 左栏：图表与历史 ================= -->
       <div class="col-left">
         <div class="chart" style="margin-bottom:10px">
-          <div class="ttl">K线 · 成交量 · MACD（买卖点为当前回测策略的信号）</div>
+          <div class="ttl" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span>K线 · 成交量 · MACD</span>
+            <span style="margin-left:auto;display:flex;gap:10px;font-size:11px;font-weight:normal;color:#8b98ac">
+              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="boll" onchange="toggleLayer('boll')"> 布林带</label>
+              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="pattern" onchange="toggleLayer('pattern')"> 形态</label>
+              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="draw" onchange="toggleLayer('draw')"> 画线</label>
+              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="cyq" onchange="toggleLayer('cyq')"> 筹码峰</label>
+              <label style="cursor:pointer"><input type="checkbox" class="layer-cb" data-layer="levels" onchange="toggleLayer('levels')"> 关键位</label>
+            </span>
+          </div>
           <div id="mainchart"></div>
         </div>
 
@@ -1505,7 +1514,160 @@ function renderEquity(d) {
 }
 
 /* ================= 主图：K线 + 量 + MACD + 买卖点 ================= */
+
+/* ================= K线图层叠加 ================= */
+if (!state.layers) state.layers = { boll: false, pattern: false, draw: false, cyq: false, levels: false };
+if (!state.layerData) state.layerData = {};
+
+async function toggleLayer(name) {
+  const on = !!document.querySelector(`.layer-cb[data-layer="${name}"]`)?.checked;
+  state.layers[name] = on;
+  if (on && !state.layerData[name]) {
+    await loadLayerData(name);
+  }
+  applyLayers();
+}
+
+async function loadLayerData(name) {
+  const code = state.code;
+  if (!code) return;
+  try {
+    if (name === 'boll') {
+      // 布林带从 analyze 的 indicators 里拿（如果没有，自己算）
+      state.layerData.boll = state.lastAnalyze || null;
+    } else if (name === 'pattern') {
+      const d = await jget(`/api/pattern?code=${encodeURIComponent(code)}`, 200000);
+      state.layerData.pattern = d;
+    } else if (name === 'draw') {
+      const d = await jget(`/api/drawlines?code=${encodeURIComponent(code)}`, 200000);
+      state.layerData.draw = d;
+    } else if (name === 'cyq') {
+      const d = await jget(`/api/cyq?code=${encodeURIComponent(code)}`, 200000);
+      state.layerData.cyq = d;
+    } else if (name === 'levels') {
+      const d = await jget(`/api/plan?code=${encodeURIComponent(code)}&capital=100000&risk=2`, 200000);
+      state.layerData.levels = d;
+    }
+  } catch (e) {
+    console.warn('图层加载失败', name, e);
+  }
+}
+
+function applyLayers() {
+  if (!chartMain || !state.lastAnalyze) return;
+  const d = state.lastAnalyze;
+  const dates = d.dates || [];
+  if (!dates.length) return;
+
+  const lines = [];   // markLine 用
+  const series = [];  // 额外 series
+
+  // ── 布林带 ──
+  if (state.layers.boll && d.indicators) {
+    const ind = d.indicators;
+    // 从 kline 自己重算布林（analyze 不一定带）
+    const closes = d.kline.map(k => k[1]);
+    const n = 20;
+    const up = [], mid = [], low = [];
+    for (let i = 0; i < closes.length; i++) {
+      if (i < n - 1) { up.push(null); mid.push(null); low.push(null); continue; }
+      const seg = closes.slice(i - n + 1, i + 1);
+      const m = seg.reduce((a, b) => a + b, 0) / n;
+      const sd = Math.sqrt(seg.reduce((a, b) => a + (b - m) ** 2, 0) / n);
+      mid.push(+m.toFixed(2));
+      up.push(+(m + 2 * sd).toFixed(2));
+      low.push(+(m - 2 * sd).toFixed(2));
+    }
+    // 存起来，后面按 name 改 data（不新增 series）
+    window._bollData = { up, mid, low };
+  } else {
+    window._bollData = null;
+  }
+
+  // ── 形态：颈线 + 目标位 ──
+  const pat = state.layerData.pattern;
+  if (state.layers.pattern && pat && pat.patterns) {
+    pat.patterns.slice(0, 2).forEach(p => {
+      if (p.neckline) {
+        lines.push({ yAxis: p.neckline, name: p.name + ' 颈线',
+          lineStyle: { color: '#a78bfa', width: 1.5, type: 'solid' },
+          label: { formatter: p.name + '颈线 ' + p.neckline, color: '#a78bfa', fontSize: 10 } });
+      }
+      if (p.target) {
+        lines.push({ yAxis: p.target, name: p.name + ' 目标',
+          lineStyle: { color: 'rgba(167,139,250,.5)', width: 1, type: 'dashed' },
+          label: { formatter: '目标 ' + p.target, color: '#a78bfa', fontSize: 10 } });
+      }
+    });
+  }
+
+  // ── 画线：支撑/压力/趋势线 ──
+  const dr = state.layerData.draw;
+  if (state.layers.draw && dr && dr.lines) {
+    dr.lines.forEach(L => {
+      if (L.kind === 'horizontal' && L.price) {
+        lines.push({ yAxis: L.price, name: L.name || '水平线',
+          lineStyle: { color: 'rgba(56,189,248,.6)', width: 1, type: 'dotted' },
+          label: { formatter: (L.name || '') + ' ' + L.price, color: '#38bdf8', fontSize: 9 } });
+      }
+    });
+  }
+
+  // ── 筹码峰：最重的 3 个价位 ──
+  const cyq = state.layerData.cyq;
+  if (state.layers.cyq && cyq && cyq.peaks) {
+    cyq.peaks.slice(0, 3).forEach((pk, i) => {
+      lines.push({ yAxis: pk.price, name: '筹码峰',
+        lineStyle: { color: 'rgba(251,146,60,' + (i === 0 ? 0.9 : 0.45) + ')', width: i === 0 ? 2 : 1, type: 'dashed' },
+        label: { formatter: '筹码峰 ' + pk.price, color: '#fb923c', fontSize: 9 } });
+    });
+  }
+
+  // ── 关键位：止损/目标/压力/支撑 ──
+  const lv = state.layerData.levels;
+  if (state.layers.levels && lv) {
+    if (lv.stop?.price) {
+      lines.push({ yAxis: lv.stop.price, name: '止损',
+        lineStyle: { color: 'rgba(248,113,113,.85)', width: 1.5, type: 'solid' },
+        label: { formatter: '止损 ' + lv.stop.price, color: '#f87171', fontSize: 10 } });
+    }
+    if (lv.primary_target?.price) {
+      lines.push({ yAxis: lv.primary_target.price, name: '目标',
+        lineStyle: { color: 'rgba(74,222,128,.85)', width: 1.5, type: 'solid' },
+        label: { formatter: '目标 ' + lv.primary_target.price, color: '#4ade80', fontSize: 10 } });
+    }
+  }
+
+  // ── 应用到图（增量，不合并旧配置）──
+  const existingNames = ['BOLL上', 'BOLL中', 'BOLL下'];
+  // 先清掉旧的图层 series（保留原有 K线/MA/买卖点/量/MACD）
+  const baseCount = 8;   // 原 series 数量
+  const opt = {
+    series: series.length ? series : [],
+  };
+  // 用 notMerge=false 增量更新第 1 个 series 的 markLine
+  chartMain.setOption({
+    series: [
+      { name: 'K线', markLine: lines.length ? {
+          symbol: 'none', silent: true, animation: false,
+          lineStyle: { width: 1 },
+          data: lines,
+        } : { data: [] } }
+    ]
+  }, false);
+  // 布林带：按 name 改 data（series 已预留在 renderMainChart 里，不会错位）
+  const bd = window._bollData;
+  chartMain.setOption({
+    series: [
+      { name: 'BOLL上', data: (state.layers.boll && bd) ? bd.up : [] },
+      { name: 'BOLL中', data: (state.layers.boll && bd) ? bd.mid : [] },
+      { name: 'BOLL下', data: (state.layers.boll && bd) ? bd.low : [] },
+    ]
+  }, false);
+}
+
 function renderMainChart(d) {
+  state.lastAnalyze = d;          // 图层要用
   const dates = d.dates;
   const kline = d.kline;
   const vols = d.volume.map((v, i) => ({
@@ -1568,7 +1730,15 @@ function renderMainChart(d) {
         itemStyle: { color: p => (p.value >= 0 ? '#f87171' : '#4ade80') } },
       { name: 'DIF', type: 'line', data: d.dif, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#fbbf24' } },
       { name: 'DEA', type: 'line', data: d.dea, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#2b7aee' } }
-    ]
+,
+        // 图层占位：布林带（勾选后由 applyLayers 填 data，不新增 series 避免错位）
+        { name: 'BOLL上', type: 'line', data: [], xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
+          lineStyle: { width: 1, color: 'rgba(251,191,36,.6)', type: 'dashed' } },
+        { name: 'BOLL中', type: 'line', data: [], xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
+          lineStyle: { width: 1, color: 'rgba(251,191,36,.35)' } },
+        { name: 'BOLL下', type: 'line', data: [], xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
+          lineStyle: { width: 1, color: 'rgba(251,191,36,.6)', type: 'dashed' } }
+          ]
   }, true);
 }
 function clsColor(v) { return v > 0 ? '#4ade80' : v < 0 ? '#f87171' : '#fbbf24'; }
@@ -5220,6 +5390,22 @@ setTimeout(function initFromHash() {
     switchTab(target);
   } else if (target) {
     switchTab(target);   // 旧格式的单个子页 id
+  }
+
+  // ?layers=boll,pattern,draw,cyq,levels  预设图层
+  const ly = qp.get("layers");
+  if (ly) {
+    const names = ly.split(",").map(x => x.trim()).filter(Boolean);
+    setTimeout(async () => {
+      for (const n of names) {
+        const cb = document.querySelector('.layer-cb[data-layer="' + n + '"]');
+        if (cb) { cb.checked = true; state.layers[n] = true; }
+      }
+      for (const n of names) {
+        if (!state.layerData[n]) await loadLayerData(n);
+      }
+      applyLayers();
+    }, 4000);
   }
 
   if (mp) setTimeout(() => loadMinute(mp), 1200);
