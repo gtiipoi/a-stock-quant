@@ -2525,6 +2525,31 @@ def api_stopcheck_push():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/backtest")
+def api_backtest():
+    """底部反转信号回测（验证这个信号准不准）"""
+    import backtest as BT
+    import prefetch as PF
+
+    codes_arg = request.args.get("codes", "").strip()
+    if codes_arg:
+        codes = [c.strip() for c in codes_arg.replace("，", ",").split(",") if c.strip()]
+    else:
+        codes = PF.local_codes()          # 默认用本地库
+
+    threshold = int(request.args.get("threshold", 50))
+    start = request.args.get("start", "2020-01-01")
+    gap = int(request.args.get("gap", 15))
+
+    try:
+        return jsonify(BT.run(codes, threshold=threshold, min_gap=gap,
+                              start_date=start, workers=6))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def api_status():
     """自检：数据源可用性 / 本地缓存数 / akshare 版本"""

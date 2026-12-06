@@ -711,6 +711,40 @@
   </div>
 
 
+
+  <!-- ============ 回测验证 ============ -->
+  <div id="tab-backtest" style="display:none">
+    <div class="card">
+      <h3>回测验证 <span>拿历史数据检验「底部反转」准不准</span></h3>
+      <div class="bar" style="margin-bottom:10px;flex-wrap:wrap">
+        <label class="muted">分数门槛
+          <select id="btThreshold">
+            <option value="50" selected>50 分</option>
+            <option value="55">55 分</option>
+            <option value="60">60 分</option>
+            <option value="65">65 分</option>
+            <option value="70">70 分</option>
+            <option value="75">75 分</option>
+          </select>
+        </label>
+        <label class="muted">起始年份
+          <select id="btStart">
+            <option value="2020-01-01" selected>2020 年起</option>
+            <option value="2022-01-01">2022 年起</option>
+            <option value="2023-01-01">2023 年起</option>
+            <option value="2015-01-01">2015 年起</option>
+          </select>
+        </label>
+        <button onclick="runBacktest()">跑回测</button>
+        <span class="muted" id="btBtMsg" style="align-self:center"></span>
+      </div>
+      <div id="btBtBox"><div class="muted">
+        用本地库的票跑（现在 <b id="btCount">—</b> 只）。<br>
+        第一次约 1~2 分钟，之后走缓存。
+      </div></div>
+    </div>
+  </div>
+
   <!-- ============ 底部反转扫描 ============ -->
   <div id="tab-bottom" style="display:none">
     <div class="card">
@@ -744,6 +778,16 @@
         <br>
         <span style="color:#6b7688">要精确找某只票，直接把代码填进输入框点「扫描输入的代码」。
         本地覆盖率：<b id="pfCov" style="color:#8b98ac">—</b></span>
+        <div style="margin-top:7px;padding-top:7px;border-top:1px dashed #2a3444;
+                    color:#f87171;font-weight:500;line-height:1.85">
+          ⚠️ 回测结论（405 只票 / 2020 年起 / 7018 个信号）：
+          这个信号<b>整体跑输大盘</b> —— 策略 10 天平均 +0.35%，同期上证 +0.59%；
+          胜率 48.7%，中位数 -0.23%（一半以上是亏的）。
+          50~74 分全部跑输，只有 75+ 分有超额但样本太少（12 个）。
+          <b style="color:#fbbf24">别把它当交易依据。</b>
+          <a href="#" onclick="switchTab('backtest');return false;"
+             style="color:#2b7aee;margin-left:6px">看完整回测 →</a>
+        </div>
       </div>
       <div id="btStat" class="muted" style="margin-bottom:8px;font-size:11.5px"></div>
       <div id="btList"></div>
@@ -5166,6 +5210,140 @@ async function pushStopCheck() {
   }
 }
 
+
+
+
+
+/* 显示本地库有多少票可回测 */
+async function refreshBtCount() {
+  try {
+    var d = await jget('/api/bottom/prefetch?action=status', 60000);
+    var el = document.getElementById('btCount');
+    if (el) el.textContent = (d.coverage && d.coverage.local) || 0;
+  } catch (e) {}
+}
+
+/* ================= 回测验证 ================= */
+var _btData = null;
+
+async function runBacktest() {
+  var box = document.getElementById('btBtBox');
+  var msg = document.getElementById('btBtMsg');
+  var th = document.getElementById('btThreshold').value;
+  var st = document.getElementById('btStart').value;
+  if (window.dshSkeleton) dshSkeleton(box, 8);
+  msg.textContent = '回测中…首次约 1~2 分钟';
+
+  try {
+    var d = await jget('/api/backtest?threshold=' + th + '&start=' + st, 900000);
+    if (!d.ok) { msg.textContent = '❌ ' + d.error; box.innerHTML = ''; return; }
+    _btData = d;
+    msg.textContent = '';
+    renderBacktest(d);
+  } catch (e) {
+    msg.textContent = '❌ ' + e.message;
+  }
+}
+
+function renderBacktest(d) {
+  var box = document.getElementById('btBtBox');
+  var h = '';
+
+  // 顶部概述
+  h += '<div style="padding:12px 14px;background:#1a2233;border-radius:8px;' +
+    'margin-bottom:12px;font-size:12px;color:#9aa7b8;line-height:1.9">' +
+    '回测 <b style="color:#d7dee8">' + d.scanned + '</b> 只票，' +
+    d.start_date + ' 起，门槛 <b style="color:#d7dee8">' + d.threshold + '</b> 分，' +
+    '共 <b style="color:#fbbf24">' + d.total_signals + '</b> 个信号' +
+    '（两次信号至少隔 ' + d.min_gap + ' 个交易日）' +
+    '<br><span style="color:#6b7688">已剔除单次涨跌超过 ±50% 的异常样本</span>' +
+    '</div>';
+
+  // 分持有天数
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:14px">';
+  d.hold_days.forEach(function (hd) {
+    var s = d.stat['d' + hd];
+    if (!s) return;
+    var excessColor = (s.excess || 0) > 0 ? '#f87171' : '#4ade80';
+    var winColor = s.win_rate >= 50 ? '#f87171' : '#4ade80';
+
+    h += '<div style="padding:13px 15px;background:#161d2b;border:1px solid #232d3f;' +
+      'border-radius:9px">' +
+      '<div style="font-size:12px;color:#8b98ac;margin-bottom:8px">持有 ' + hd + ' 个交易日</div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:11.5px;' +
+        'padding:3px 0"><span style="color:#6b7688">样本数</span>' +
+        '<span style="color:#d7dee8">' + s.count + '</span></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0">' +
+        '<span style="color:#6b7688">胜率</span>' +
+        '<span style="color:' + winColor + ';font-weight:600">' + s.win_rate + '%</span></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0">' +
+        '<span style="color:#6b7688">策略平均</span>' +
+        '<span style="color:' + (s.avg > 0 ? '#f87171' : '#4ade80') + '">' +
+        (s.avg >= 0 ? '+' : '') + s.avg + '%</span></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0">' +
+        '<span style="color:#6b7688">同期大盘</span>' +
+        '<span style="color:#8b98ac">' + (s.bm_avg >= 0 ? '+' : '') + (s.bm_avg || 0) + '%</span></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:12px;padding:5px 0;' +
+        'border-top:1px dashed #232d3f;margin-top:4px">' +
+        '<span style="color:#8b98ac">超额收益</span>' +
+        '<span style="color:' + excessColor + ';font-weight:700">' +
+        (s.excess >= 0 ? '+' : '') + s.excess + '%</span></div>' +
+      '<div style="font-size:10.5px;color:#6b7688;margin-top:6px">' +
+        '中位 ' + s.median + '%　平均赚 ' + (s.avg_win || 0) + '%　平均亏 ' + (s.avg_loss || 0) + '%</div>' +
+      '</div>';
+  });
+  h += '</div>';
+
+  // 分档表
+  h += '<div style="font-size:12px;color:#2b7aee;font-weight:600;margin-bottom:7px">' +
+    '按分数分档（持 10 天）</div>';
+  h += '<div class="tblwrap"><table style="font-size:11.5px"><thead><tr>' +
+    '<th>分数档</th><th>样本</th><th>胜率</th><th>策略平均</th><th>同期大盘</th><th>超额</th>' +
+    '</tr></thead><tbody>';
+
+  Object.keys(d.by_score).forEach(function (k) {
+    var v = d.by_score[k];
+    var ec = v.excess > 0 ? '#f87171' : '#4ade80';
+    var weak = v.count < 30;
+    h += '<tr' + (weak ? ' style="opacity:.5"' : '') + '>' +
+      '<td><b>' + k + '</b>' + (weak ? ' <span style="font-size:9px;color:#6b7688">样本少</span>' : '') + '</td>' +
+      '<td>' + v.count + '</td>' +
+      '<td style="color:' + (v.win_rate >= 50 ? '#f87171' : '#4ade80') + '">' + v.win_rate + '%</td>' +
+      '<td style="color:' + (v.avg > 0 ? '#f87171' : '#4ade80') + '">' +
+        (v.avg >= 0 ? '+' : '') + v.avg + '%</td>' +
+      '<td style="color:#8b98ac">' + (v.bm >= 0 ? '+' : '') + v.bm + '%</td>' +
+      '<td style="color:' + ec + ';font-weight:600">' +
+        (v.excess >= 0 ? '+' : '') + v.excess + '%</td>' +
+      '</tr>';
+  });
+  h += '</tbody></table></div>';
+
+  // 结论
+  var d10 = d.stat['d10'];
+  var verdict = '';
+  var vcolor = '#8b98ac';
+  if (d10) {
+    if (d10.excess > 1) { verdict = '这个信号有超额收益，可以用'; vcolor = '#f87171'; }
+    else if (d10.excess > -1) { verdict = '这个信号基本无效，跟大盘差不多'; vcolor = '#fbbf24'; }
+    else { verdict = '这个信号跑输大盘，别当交易依据'; vcolor = '#4ade80'; }
+  }
+
+  h += '<div style="margin-top:14px;padding:13px 15px;background:rgba(43,122,238,.08);' +
+    'border-left:3px solid #2b7aee;border-radius:6px">' +
+    '<div style="font-size:11px;color:#8b98ac;margin-bottom:5px">结论（持 10 天）</div>' +
+    '<div style="font-size:14px;color:' + vcolor + ';font-weight:600">' + verdict + '</div>' +
+    (d10 ? '<div style="font-size:11.5px;color:#9aa7b8;margin-top:6px;line-height:1.9">' +
+      '策略 ' + (d10.avg >= 0 ? '+' : '') + d10.avg + '%，同期大盘 ' +
+      (d10.bm_avg >= 0 ? '+' : '') + (d10.bm_avg || 0) + '%，超额 ' +
+      (d10.excess >= 0 ? '+' : '') + d10.excess + '%；' +
+      '胜率 ' + d10.win_rate + '%，中位数 ' + d10.median + '%。' +
+      (d10.median < 0 ? '<br><b style="color:#fbbf24">中位数是负的，说明一半以上的信号是亏的</b>，靠少数大赚的把平均拉正。' : '') +
+      '</div>' : '') +
+    '</div>';
+
+  box.innerHTML = h;
+}
+
 /* ================= 仓位计算器 ================= */
 async function calcSizing(useCurrent) {
   var box = document.getElementById('szResult');
@@ -9341,6 +9519,7 @@ var GROUPS = {
     label: '选股',
     subs: [
       { id: 'bottom', label: '底部反转' },
+      { id: 'backtest', label: '回测验证' },
         { id: 'screen', label: '技术筛选' },
       { id: 'screener', label: '条件选股' },
       { id: 'formula', label: '公式选股' },
@@ -9395,6 +9574,7 @@ function activateSub(sub) {
     }
   }
     refreshCoverage();
+  if (sub === 'backtest') { refreshBtCount(); }
   if (sub === 'sizing') {
     var szr = document.getElementById('szResult');
     if (szr && !szr.dataset.done) {
