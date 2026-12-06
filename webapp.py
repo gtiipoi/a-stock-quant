@@ -2441,6 +2441,35 @@ def api_today():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/compare")
+def api_compare():
+    import compare as C
+    codes = request.args.get("codes", "")
+    lst = [x.strip() for x in codes.split(",") if x.strip()]
+    if not lst:
+        return jsonify({"ok": False, "error": "没指定股票"})
+    try:
+        return jsonify(C.run(lst))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
+
+
+@app.route("/api/report")
+def api_report():
+    import report as R
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        return jsonify(R.build(code))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
