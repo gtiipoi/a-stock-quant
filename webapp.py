@@ -2352,6 +2352,16 @@ def api_discipline():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/discipline/chapters")
+def api_disc_chapters():
+    import discipline as D
+    try:
+        return jsonify(D.chapters())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
 @app.route("/api/discipline/rules")
 def api_discipline_rules():
     """只看铁律清单，不做判定"""

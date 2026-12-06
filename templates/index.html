@@ -509,13 +509,44 @@
     <div class="card" id="discHero">
       <div id="discScoreWrap"><div class="muted">判定中…</div></div>
     </div>
+    <div class="card" id="creedCard" style="border-color:#fbbf2455;background:linear-gradient(135deg,rgba(251,191,36,.08),rgba(251,191,36,.02))">
+      <div style="text-align:center;padding:6px 0">
+        <div style="font-size:11px;color:#8b98ac;letter-spacing:3px;margin-bottom:9px">核 心 口 诀</div>
+        <div id="creedText" style="font-size:15px;color:#fbbf24;line-height:2.1;font-weight:600">
+          仓位不过三成，想好止损再买，趋势向上才买，破位就卖，<br>做T用倒T，卖飞不追，错了就认。
+        </div>
+        <div style="font-size:10.5px;color:#6b7688;margin-top:9px">
+          本纪律终身有效。你每次下单前，默念一遍这十句口诀。
+        </div>
+      </div>
+    </div>
+    <div class="card" id="discUpgradeCard" style="display:none">
+      <h3>升级路径 <span id="discUpTag"></span></h3>
+      <div id="discUpgrade"></div>
+    </div>
+    <div class="card" id="discCostCard" style="display:none;border-color:#f8717144">
+      <h3>违规成本 <span>纪律不是束缚，是省钱</span></h3>
+      <div id="discCost"></div>
+    </div>
+    <div class="card" id="discActCard" style="display:none">
+      <h3>改进行动 <span>按性价比排序，先做哪个</span></h3>
+      <div id="discActions"></div>
+    </div>
+    <div class="card" id="discBadgeCard" style="display:none">
+      <h3>成就徽章 <span id="discBadgeTag"></span></h3>
+      <div id="discBadges"></div>
+    </div>
     <div class="card">
       <h3>四类纪律 <span>哪块在拖后腿</span></h3>
       <div id="discCats"></div>
     </div>
     <div class="card">
-      <h3>十二条铁律 <span id="discTag"></span></h3>
+      <h3>铁律判定 <span id="discTag"></span></h3>
       <div id="discRules"></div>
+    </div>
+    <div class="card">
+      <h3>完整纪律原文 <span>10 章 49 条 · 点章节展开</span></h3>
+      <div id="discChapters"></div>
     </div>
   </div>
 
@@ -3868,6 +3899,104 @@ async function loadDiscipline() {
         </div>
       </div>`;
 
+    // ══════════ 升级路径 ══════════
+    if (d.upgrade) {
+      const u = d.upgrade;
+      document.getElementById('discUpgradeCard').style.display = 'block';
+      document.getElementById('discUpTag').textContent =
+        u.next ? `距离 ${u.next.g} 级还差 ${u.need} 分` : '已满级';
+      document.getElementById('discUpgrade').innerHTML = `
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
+          <div style="text-align:center">
+            <div style="font-size:22px;font-weight:bold;color:${u.cur.color}">${u.cur.g}</div>
+            <div style="font-size:10px;color:#6b7688">${u.cur.name}</div>
+          </div>
+          <div style="flex:1;position:relative">
+            <div style="height:10px;background:#1b2330;border-radius:5px;overflow:hidden">
+              <div style="height:100%;width:${u.pct}%;background:linear-gradient(90deg,${u.cur.color},${u.next ? u.next.color : u.cur.color});
+                border-radius:5px;transition:width 1s ease"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:10px;
+              color:#6b7688;margin-top:4px">
+              <span>${d.score} 分（现在）</span>
+              <span>${u.next ? u.next.min + ' 分（' + u.next.g + '级）' : ''}</span>
+            </div>
+          </div>
+          <div style="text-align:center">
+            <div style="font-size:22px;font-weight:bold;color:${u.next ? u.next.color : u.cur.color}">${u.next ? u.next.g : '★'}</div>
+            <div style="font-size:10px;color:#6b7688">${u.next ? u.next.name : '满级'}</div>
+          </div>
+        </div>
+        ${u.next ? `<div style="text-align:center;font-size:11.5px;color:#fbbf24">
+          再做对一件小事就能升级 —— 看下面的「改进行动」</div>` : ''}`;
+    }
+
+    // ══════════ 违规成本 ══════════
+    if (d.violation_cost && d.violation_cost.items.length) {
+      const vc = d.violation_cost;
+      document.getElementById('discCostCard').style.display = 'block';
+      document.getElementById('discCost').innerHTML = `
+        <div style="text-align:center;padding:12px;background:rgba(248,113,113,.08);
+          border-radius:8px;margin-bottom:12px">
+          <div style="font-size:11px;color:#8b98ac;margin-bottom:4px">因为违反纪律，你多亏了</div>
+          <div style="font-size:30px;font-weight:bold;color:#f87171;line-height:1.2">
+            ${vc.total_extra.toLocaleString()} 元</div>
+          <div style="font-size:11px;color:#8b98ac;margin-top:4px">
+            占本金 ${vc.pct_of_capital}%　·　如果当初守纪律，这些钱还在你账上</div>
+        </div>
+        ${vc.items.map(c => `
+          <div style="padding:9px 11px;background:#161d2b;border:1px solid #232d3f;
+            border-radius:7px;margin-bottom:7px">
+            <div style="font-size:12px;color:#e3e9f2;font-weight:600">${c.title}</div>
+            <div style="display:flex;gap:18px;margin-top:5px;font-size:11.5px;flex-wrap:wrap">
+              <span style="color:#6b7688">实际亏 <b style="color:#f87171">${c.actual}</b></span>
+              <span style="color:#6b7688">按纪律亏 <b style="color:#4ade80">${c.ideal}</b></span>
+              <span style="color:#6b7688">多亏 <b style="color:#fbbf24">${c.extra}</b></span>
+            </div>
+            <div style="font-size:10.5px;color:#6b7688;margin-top:4px">${c.note}</div>
+          </div>`).join('')}`;
+    }
+
+    // ══════════ 改进行动 ══════════
+    if (d.actions && d.actions.items.length) {
+      document.getElementById('discActCard').style.display = 'block';
+      document.getElementById('discActions').innerHTML = `
+        <div style="font-size:11px;color:#8b98ac;margin-bottom:9px">
+          ${d.actions.note}　·　最划算的排最前面</div>
+        ${d.actions.items.map((a, i) => `
+          <div style="display:flex;gap:10px;padding:9px 11px;margin-bottom:6px;
+            background:#161d2b;border:1px solid #232d3f;border-radius:7px;align-items:flex-start">
+            <div style="width:22px;height:22px;border-radius:50%;background:#2b7aee;
+              color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;
+              flex-shrink:0;font-weight:600">${i + 1}</div>
+            <div style="flex:1">
+              <div style="font-size:12px;color:#e3e9f2">${a.rule}</div>
+              <div style="font-size:11px;color:#9aa7b8;margin-top:3px">→ ${a.how}</div>
+            </div>
+            <div style="font-size:13px;color:#4ade80;font-weight:bold;white-space:nowrap">+${a.gain}</div>
+          </div>`).join('')}`;
+    }
+
+    // ══════════ 成就徽章 ══════════
+    if (d.badges) {
+      document.getElementById('discBadgeCard').style.display = 'block';
+      document.getElementById('discBadgeTag').textContent =
+        `已解锁 ${d.badge_unlocked} / ${d.badge_total}`;
+      document.getElementById('discBadges').innerHTML =
+        `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px">
+          ${d.badges.map(b => `
+            <div style="text-align:center;padding:10px 6px;border-radius:8px;
+              background:${b.unlocked ? 'rgba(74,222,128,.08)' : '#141b27'};
+              border:1px solid ${b.unlocked ? 'rgba(74,222,128,.35)' : '#1b2330'};
+              opacity:${b.unlocked ? 1 : .45}">
+              <div style="font-size:22px;filter:${b.unlocked ? 'none' : 'grayscale(1)'}">${b.icon}</div>
+              <div style="font-size:10.5px;color:${b.unlocked ? '#4ade80' : '#6b7688'};
+                margin-top:3px;font-weight:600">${b.name}</div>
+              <div style="font-size:9px;color:#6b7688;margin-top:2px;line-height:1.4">${b.desc}</div>
+            </div>`).join('')}
+        </div>`;
+    }
+
     // ── 分类进度 ──
     cats.innerHTML = Object.entries(d.by_cat).map(([c, v]) => {
       const col = v.pct >= 80 ? '#4ade80' : v.pct >= 50 ? '#fbbf24' : '#f87171';
@@ -3909,6 +4038,53 @@ async function loadDiscipline() {
   } catch (e) {
     hero.innerHTML = `<div style="color:#f87171">${e.message}</div>`;
   }
+}
+
+
+async function loadDiscChapters() {
+  const box = document.getElementById('discChapters');
+  if (box.dataset.done) return;
+  box.dataset.done = '1';
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await jget('/api/discipline/chapters', 30000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+
+    box.innerHTML = d.chapters.map(ch => `
+      <details style="margin-bottom:9px;background:#161d2b;border:1px solid #232d3f;
+               border-radius:8px;padding:11px 13px">
+        <summary style="cursor:pointer;list-style:none">
+          <div style="display:flex;align-items:center;gap:9px">
+            <span style="font-size:17px">${ch.icon}</span>
+            <span style="font-size:12.5px;color:#e3e9f2;font-weight:600">
+              第${ch.n}章 · ${ch.title}</span>
+            ${ch.sub ? `<span style="font-size:10px;color:#fbbf24;background:#fbbf241a;
+              padding:1px 6px;border-radius:3px">${ch.sub}</span>` : ''}
+            <span style="margin-left:auto;font-size:10px;color:#6b7688">${ch.items.length} 条</span>
+          </div>
+        </summary>
+        <div style="margin-top:9px">
+          ${ch.items.map((it, i) => `
+            <div style="display:flex;gap:9px;padding:5px 0;border-bottom:1px dashed #1b2330;
+                 font-size:11.5px;line-height:1.85">
+              <span style="color:#2b7aee;flex-shrink:0;width:16px">${i + 1}.</span>
+              <span style="color:#9aa7b8;flex:1">${it.t}</span>
+              ${it.check ? `<span style="font-size:9.5px;color:#4ade80;background:#4ade801a;
+                padding:1px 5px;border-radius:3px;height:fit-content;white-space:nowrap">可自动判</span>` : ''}
+            </div>`).join('')}
+        </div>
+      </details>`).join('');
+
+    box.insertAdjacentHTML('beforeend', `
+      <div style="text-align:center;padding:13px;margin-top:6px;background:#1a2233;
+        border-radius:8px;font-size:12px;color:#fbbf24;line-height:1.9">
+        ${d.creed}<br>
+        <span style="font-size:10.5px;color:#6b7688">${d.creed_line}</span>
+      </div>
+      <div class="muted" style="text-align:center;margin-top:8px;font-size:10.5px">
+        共 ${d.total_items} 条 · 标「可自动判」的会在上面的判定里检查
+      </div>`);
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
 }
 
 /* ================= 新手必读 ================= */
@@ -6503,7 +6679,7 @@ function allSubIds() {
 
 /* 懒加载钩子 */
 function activateSub(sub) {
-  if (sub === 'discipline') { if (!document.getElementById('discRules').dataset.done) { document.getElementById('discRules').dataset.done = '1'; loadDiscipline(); } }
+  if (sub === 'discipline') { if (!document.getElementById('discRules').dataset.done) { document.getElementById('discRules').dataset.done = '1'; loadDiscipline(); loadDiscChapters(); } }
   if (sub === 'positions') { if (!posReport || posDirty) loadPositions(); }
   if (sub === 'watch') renderWatch();
   if (sub === 'corr') { if (!document.getElementById('corrBox').dataset.done) { document.getElementById('corrBox').dataset.done = '1'; loadCorr(); } }
