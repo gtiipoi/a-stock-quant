@@ -659,7 +659,7 @@
     <div class="card">
       <h3>底部反转扫描 <span>只看 K 线：跌了很久 + 出现反转迹象</span></h3>
       <div class="bar" style="margin-bottom:8px;flex-wrap:wrap">
-        <input id="btCodes" placeholder="留空=自动扫（持仓+缓存+跌幅榜），或填代码逗号分隔"
+        <input id="btCodes" placeholder="点上面的按钮一键扫自选/持仓/推荐，或在这里填代码（逗号分隔）"
                style="flex:1;min-width:280px">
         <select id="btScore" style="padding:7px 10px">
           <option value="30">≥30 分（宽松）</option>
@@ -667,11 +667,17 @@
           <option value="55">≥55 分（严格）</option>
           <option value="70">≥70 分（极严）</option>
         </select>
-        <button onclick="loadBottom()">扫描输入的代码</button>
-        <button onclick="loadBottomMarket()" style="background:#f87171">全市场扫描</button>
-        <button onclick="loadBottomLocal()" style="background:#a78bfa">扫本地库</button>
-        <button class="ghost" onclick="startPrefetch()" id="btnPf">后台预取</button>
-        <button class="ghost" onclick="loadBottom('002943,300750,600519')">示例</button>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px">
+          <button onclick="loadBottomWatch()" style="background:#2b7aee">扫自选股</button>
+          <button onclick="loadBottomHold()" style="background:#f59e0b">扫持仓</button>
+          <button onclick="loadBottomRecommend()" style="background:#10b981">扫推荐股</button>
+          <button onclick="loadBottom()">扫描输入的代码</button>
+        </div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button onclick="loadBottomMarket()" style="background:#f87171">全市场扫描</button>
+          <button onclick="loadBottomLocal()" style="background:#a78bfa">扫本地库</button>
+          <button class="ghost" onclick="startPrefetch()" id="btnPf">后台预取</button>
+        </div>
       </div>
       <div style="margin-bottom:9px;padding:8px 11px;background:rgba(251,191,36,.06);
                   border-left:3px solid #fbbf24;border-radius:5px;font-size:11px;
@@ -4834,6 +4840,61 @@ async function loadBottom(preset) {
 
 
 
+
+
+
+/* 扫自选股（直接读 localStorage，不用手填） */
+async function loadBottomWatch() {
+  var w = getWatch();
+  if (!w || !w.length) {
+    toast('自选股是空的，先去「持仓 → 自选股」加几只', 'warn');
+    return;
+  }
+  if (w.length > 60) {
+    if (!confirm('自选股有 ' + w.length + ' 只，扫完约 ' +
+        Math.ceil(w.length * 0.8) + ' 秒，确定？')) return;
+  }
+  document.getElementById('btCodes').value = w.join(',');
+  await loadBottom(w.join(','));
+}
+
+/* 扫持仓 */
+async function loadBottomHold() {
+  try {
+    var d = await jget('/api/positions', 60000);
+    var items = d.items || [];
+    var codes = items.map(function (x) { return x.code; }).filter(Boolean);
+    if (!codes.length) {
+      toast('还没有持仓，先去「持仓台账」记一笔', 'warn');
+      return;
+    }
+    document.getElementById('btCodes').value = codes.join(',');
+    await loadBottom(codes.join(','));
+  } catch (e) {
+    toast('读持仓失败：' + e.message, 'err');
+  }
+}
+
+/* 扫推荐股 */
+async function loadBottomRecommend() {
+  var stat = document.getElementById('btStat');
+  var box = document.getElementById('btList');
+  stat.textContent = '正在拿智能推荐…';
+  try {
+    var d = await jget('/api/recommend', 300000);
+    if (!d.ok) { stat.textContent = '❌ ' + (d.error || '推荐接口失败'); return; }
+    var list = d.items || d.picks || d.results || [];
+    var codes = list.map(function (x) { return x.code || x; }).filter(Boolean);
+    if (!codes.length) {
+      stat.textContent = '推荐列表是空的（可能今天数据源没返回）';
+      return;
+    }
+    document.getElementById('btCodes').value = codes.join(',');
+    await loadBottom(codes.join(','));
+  } catch (e) {
+    stat.textContent = '❌ ' + e.message;
+  }
+}
 
 /* 扫本地库（能抓缓慢阴跌型） */
 async function loadBottomLocal() {
@@ -9116,6 +9177,7 @@ function activateSub(sub) {
       if (_bt) setTimeout(function () { loadBottom(_bt); }, 300);
     }
   }
+    refreshCoverage();
   if (sub === 'timeline') {
     if (!document.getElementById('tlBox').dataset.done) {
       document.getElementById('tlBox').dataset.done = '1'; loadTimeline();

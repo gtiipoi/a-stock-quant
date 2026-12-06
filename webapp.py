@@ -2432,6 +2432,42 @@ def api_life_events():
 
 
 
+@app.route("/api/status")
+def api_status():
+    """自检：数据源可用性 / 本地缓存数 / akshare 版本"""
+    out = {"ok": True}
+    try:
+        import akshare
+        out["akshare"] = getattr(akshare, "__version__", "?")
+    except Exception:
+        out["akshare"] = "未安装"
+
+    try:
+        import quant as Q
+        out["eastmoney_available"] = bool(Q.em_available())
+    except Exception:
+        out["eastmoney_available"] = False
+
+    try:
+        import prefetch as PF
+        cov = PF.coverage()
+        out["cached_codes"] = cov["local"]
+        out["total_codes"] = cov["total"]
+    except Exception:
+        try:
+            import os
+            import config
+            n = 0
+            for f in os.listdir(config.CACHE_DIR):
+                if f.endswith("_qfq.pkl"):
+                    n += 1
+            out["cached_codes"] = n
+        except Exception:
+            out["cached_codes"] = 0
+
+    return jsonify(out)
+
+
 @app.route("/api/today")
 def api_today():
     import today as T
