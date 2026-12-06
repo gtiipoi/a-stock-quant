@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>效果图 · 纪律页左右分栏</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0b0f16;color:#d7dee8;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+       font-size:13px;padding:18px}
+  .note{max-width:1240px;margin:0 auto 14px;padding:9px 14px;background:#1a2233;border-left:3px solid #fbbf24;
+        border-radius:6px;font-size:12px;color:#fbbf24}
+  .wrap{max-width:1240px;margin:0 auto;display:flex;gap:14px;align-items:flex-start}
+
+  /* 左栏 */
+  .left{width:250px;flex-shrink:0;background:#0f1520;border:1px solid #232d3f;border-radius:12px;
+        padding:14px;position:sticky;top:18px}
+  .score{text-align:center;padding-bottom:14px;border-bottom:1px solid #232d3f;margin-bottom:12px}
+  .ring{position:relative;width:96px;height:96px;margin:0 auto 6px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+             justify-content:center}
+  .ring .num b{font-size:23px;color:#fb923c;line-height:1}
+  .ring .num span{font-size:9.5px;color:#6b7688;margin-top:2px}
+  .grade{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:4px}
+  .grade b{font-size:17px;color:#fb923c}
+  .grade span{font-size:10px;color:#6b7688}
+  .vio{text-align:center;font-size:11px;color:#f87171;margin-top:6px}
+
+  .mlist{display:flex;flex-direction:column;gap:3px}
+  .mitem{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;cursor:pointer;
+         border:1px solid transparent;transition:.15s}
+  .mitem:hover{background:#141b27}
+  .mitem.on{background:#1a2233;border-color:#2b7aee}
+  .mitem .ic{font-size:15px;flex-shrink:0}
+  .mitem .tx{flex:1;min-width:0}
+  .mitem .tt{font-size:12px;color:#e3e9f2}
+  .mitem .ss{font-size:10px;color:#6b7688;margin-top:1px;white-space:nowrap;overflow:hidden;
+             text-overflow:ellipsis}
+  .mitem.on .tt{color:#fff}
+  .mitem.on .ss{color:#8b98ac}
+  .mitem .dot{width:5px;height:5px;border-radius:50%;background:#f87171;flex-shrink:0}
+
+  /* 右栏 */
+  .right{flex:1;min-width:0;background:#0f1520;border:1px solid #232d3f;border-radius:12px;
+         padding:18px 20px;min-height:760px}
+  .rhead{display:flex;align-items:center;gap:10px;padding-bottom:12px;
+         border-bottom:1px solid #232d3f;margin-bottom:16px}
+  .rhead h2{font-size:14px;color:#fff;font-weight:600}
+  .rhead .badge{font-size:10px;color:#f87171;background:rgba(248,113,113,.12);
+                padding:2px 8px;border-radius:4px}
+
+  .bigcost{text-align:center;padding:22px;background:rgba(248,113,113,.08);border-radius:10px;
+           margin-bottom:16px}
+  .bigcost .lb{font-size:11.5px;color:#8b98ac;margin-bottom:7px}
+  .bigcost .val{font-size:42px;font-weight:bold;color:#f87171;line-height:1.1}
+  .bigcost .sub{font-size:11.5px;color:#8b98ac;margin-top:7px}
+
+  .costrow{padding:12px 14px;background:#161d2b;border:1px solid #232d3f;border-radius:8px;
+           margin-bottom:9px}
+  .costrow .t{font-size:12.5px;color:#e3e9f2;font-weight:600}
+  .costrow .nums{display:flex;gap:22px;margin-top:7px;font-size:12px;flex-wrap:wrap}
+  .costrow .nums span{color:#6b7688}
+  .costrow .nums b{font-weight:600}
+  .costrow .n{font-size:10.5px;color:#6b7688;margin-top:6px}
+
+  .hint{margin-top:16px;padding:11px 14px;background:#1a2233;border-radius:8px;
+        font-size:11.5px;color:#8b98ac;line-height:1.8}
+  .arrow{display:inline-block;color:#2b7aee}
+</style>
+</head>
+<body>
+
+<div class="note">⚠️ 这是效果图（模拟数据），不是真实界面。看完告诉我要不要这么做。</div>
+
+<div class="wrap">
+
+  <!-- ══════ 左栏：固定导航 ══════ -->
+  <div class="left">
+    <div class="score">
+      <div class="ring">
+        <svg width="96" height="96">
+          <circle cx="48" cy="48" r="39" fill="none" stroke="#1b2330" stroke-width="8"/>
+          <circle cx="48" cy="48" r="39" fill="none" stroke="#fb923c" stroke-width="8"
+                  stroke-linecap="round" stroke-dasharray="120 245"/>
+        </svg>
+        <div class="num"><b>49</b><span>/ 100</span></div>
+      </div>
+      <div class="grade"><b>D</b><span>级 · 危险</span></div>
+      <div class="vio">8 / 21 条违反</div>
+    </div>
+
+    <div class="mlist">
+      <div class="mitem">
+        <span class="ic">📈</span>
+        <span class="tx"><div class="tt">升级路径</div><div class="ss">差 6 分到 C 级</div></span>
+      </div>
+      <div class="mitem on">
+        <span class="ic">⚠️</span>
+        <span class="tx"><div class="tt">违规成本</div><div class="ss">2,945 元 · 14.7%</div></span>
+        <span class="dot"></span>
+      </div>
+      <div class="mitem">
+        <span class="ic">🎯</span>
+        <span class="tx"><div class="tt">改进行动</div><div class="ss">6 条 · 全做 +142 分</div></span>
+      </div>
+      <div class="mitem">
+        <span class="ic">🎖️</span>
+        <span class="tx"><div class="tt">成就徽章</div><div class="ss">5 / 12 已解锁</div></span>
+      </div>
+      <div class="mitem">
+        <span class="ic">📊</span>
+        <span class="tx"><div class="tt">四类纪律</div><div class="ss">最弱：仓位 0%</div></span>
+        <span class="dot"></span>
+      </div>
+      <div class="mitem">
+        <span class="ic">⚖️</span>
+        <span class="tx"><div class="tt">铁律判定</div><div class="ss">21 条 · 违反 8</div></span>
+        <span class="dot"></span>
+      </div>
+      <div class="mitem">
+        <span class="ic">📖</span>
+        <span class="tx"><div class="tt">完整原文</div><div class="ss">10 章 49 条</div></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ 右栏：当前选中内容的详情 ══════ -->
+  <div class="right">
+    <div class="rhead">
+      <h2>⚠️ 违规成本</h2>
+      <span class="badge">纪律不是束缚，是省钱</span>
+    </div>
+
+    <div class="bigcost">
+      <div class="lb">因为违反纪律，你多亏了</div>
+      <div class="val">2,945 元</div>
+      <div class="sub">占本金 14.7% · 如果当初守纪律，这些钱还在你账上</div>
+    </div>
+
+    <div class="costrow">
+      <div class="t">宇晶股份 仓位 100%（纪律上限 30%）</div>
+      <div class="nums">
+        <span>实际亏 <b style="color:#f87171">2,622</b></span>
+        <span>按纪律亏 <b style="color:#4ade80">782</b></span>
+        <span>多亏 <b style="color:#fbbf24">1,840</b></span>
+      </div>
+      <div class="n">按纪律只买 179 股，实际买了 600 股</div>
+    </div>
+
+    <div class="costrow">
+      <div class="t">宇晶股份 亏损 -13.83%（纪律要求 -8% 止）</div>
+      <div class="nums">
+        <span>实际亏 <b style="color:#f87171">2,622</b></span>
+        <span>按纪律亏 <b style="color:#4ade80">1,517</b></span>
+        <span>多亏 <b style="color:#fbbf24">1,105</b></span>
+      </div>
+      <div class="n">若在 -8%（29.07）止损，可少亏这些</div>
+    </div>
+
+    <div class="hint">
+      点左边其他项 <span class="arrow">←</span> 就换这一块，右边的页面不滚动。<br>
+      左栏一直可见，7 块的关键数字随时能看到，不用翻。
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>
