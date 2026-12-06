@@ -2580,6 +2580,28 @@ def api_bottom_one():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/breadth")
+def api_breadth():
+    """全市场涨跌家数 + 涨跌停（顶部指标用）"""
+    try:
+        import market
+        snap = market.market_snapshot()
+        rows = snap[0] if isinstance(snap, tuple) else snap
+        if not rows:
+            return jsonify({"ok": False, "error": "快照为空"})
+        up = sum(1 for x in rows if (x.get("pct") or 0) > 0)
+        down = sum(1 for x in rows if (x.get("pct") or 0) < 0)
+        lu = sum(1 for x in rows if (x.get("pct") or 0) >= 9.8)
+        ld = sum(1 for x in rows if (x.get("pct") or 0) <= -9.8)
+        return jsonify({"ok": True, "up": up, "down": down,
+                        "limit_up": lu, "limit_down": ld,
+                        "total": len(rows)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""

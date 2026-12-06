@@ -1694,9 +1694,17 @@ async function loadIndex() {
     return;
   }
 
-  // ── 筹码面：股东户数 ──
+  // ── 筹码面：户数变化 + 集中度 ──
   if (sub === 'holders' || sub === 'chip') {
-    renderChipsTop();
+    if (_topCache.holders) { renderChipsTop(_topCache.holders); return; }
+    bar.innerHTML = _topCard('筹码', '…', '加载中');
+    jget('/api/holders?code=' + encodeURIComponent(state.code || ''), 300000)
+      .then(function (d) {
+        if (d.ok) { _topCache.holders = d; renderChipsTop(d); }
+        else { bar.innerHTML = _topCard('筹码', '—', d.error || ''); }
+      }).catch(function () {
+        bar.innerHTML = _topCard('筹码', '—', '读取失败');
+      });
     return;
   }
 
@@ -1793,7 +1801,11 @@ function renderStockTop() {
              (chg >= 0 ? '+' : '') + chg + '%', chg >= 0 ? '#f87171' : '#4ade80'),
     _topCard('评级', d.rating || '—', '分 ' + (d.score || 0),
              (d.score || 0) >= 3 ? '#f87171' : (d.score || 0) <= -3 ? '#4ade80' : '#fbbf24'),
-    _topCard('MA20 / MA60', (d.ma20 || '—') + ' / ' + (d.ma60 || '—'), '', '#8b98ac'),
+    _topCard('止损 / 压力',
+      ((d.key_levels && d.key_levels.support && d.key_levels.support[0] && d.key_levels.support[0].price) || d.stop || '—') +
+      ' / ' +
+      ((d.key_levels && d.key_levels.resistance && d.key_levels.resistance[0] && d.key_levels.resistance[0].price) || '—'),
+      'MA20 ' + (d.ma20 || '—'), '#8b98ac'),
   ].join('');
 }
 
@@ -1807,9 +1819,23 @@ function renderNoticeTop(d) {
   ].join('');
 }
 
-function renderChipsTop() {
+function renderChipsTop(d) {
   var bar = document.getElementById('indexbar');
-  bar.innerHTML = _topCard('筹码', '查看下方', '股东户数 / 集中度');
+  if (!d) { bar.innerHTML = _topCard('筹码', '—', ''); return; }
+  var chg = d.chg_last4;
+  // 户数增加 = 筹码分散 = 坏（绿）；减少 = 集中 = 好（红），A股习惯
+  var chgCol = (chg === null || chg === undefined) ? '#8b98ac'
+    : (chg > 0 ? '#4ade80' : '#f87171');
+  var lvCol = (d.level === '集中加剧' || d.level === '高度集中') ? '#f87171'
+    : (d.level === '分散加剧') ? '#4ade80' : '#fbbf24';
+  bar.innerHTML = [
+    _topCard('股东户数', (d.holders || 0).toLocaleString(), '', '#d7dee8'),
+    _topCard('户数变化', chg !== null && chg !== undefined
+      ? (chg > 0 ? '+' : '') + chg + '%' : '—', '近4期', chgCol),
+    _topCard('户均市值', d.avg_value ? Math.round(d.avg_value / 10000) + ' 万' : '—',
+      '', '#8b98ac'),
+    _topCard('集中度', d.level || '—', '', lvCol),
+  ].join('');
 }
 
 function renderMarketTop() {
@@ -1817,27 +1843,91 @@ function renderMarketTop() {
   if (_topCache.market) {
     var m = _topCache.market;
     bar.innerHTML = [
-      _topCard('涨 / 跌', '<span style="color:#f87171">' + (m.up || 0) + '</span> / <span style="color:#4ade80">' + (m.down || 0) + '</span>', '', '#8b98ac'),
-      _topCard('涨停', m.limit_up || 0, '', '#f87171'),
-      _topCard('跌停', m.limit_down || 0, '', '#4ade80'),
+      _topCard('涨 / 跌', '<span style="color:#f87171">' + (m.up || 0) + '</span> / <span style="color:#4ade80">' + (m.down || 0) + '</span>',
+        '共 ' + m.total + ' 只', '#8b98ac'),
+      _topCard('涨停', m.limit_up || 0, '≥9.8%', '#f87171'),
+      _topCard('跌停', m.limit_down || 0, '≤-9.8%', '#4ade80'),
+      _topCard('涨跌比', m.ratio || '—', '', (m.ratio_num || 0) >= 1 ? '#f87171' : '#4ade80'),
     ].join('');
     return;
   }
   bar.innerHTML = _topCard('市场', '统计中…');
-  jget('/api/snapshot', 120000).then(function (d) {
-    if (d.ok) {
-      var rows = d.rows || [];
-      var up = rows.filter(function (x) { return (x.pct || 0) > 0; }).length;
-      var down = rows.filter(function (x) { return (x.pct || 0) < 0; }).length;
-      _topCache.market = { up: up, down: down, limit_up: 0, limit_down: 0 };
-      renderMarketTop();
-    }
-  }).catch(function () {});
+  jget('/api/breadth', 180000).then(function (d) {
+    if (!d.ok) { bar.innerHTML = _topCard('市场', '—', d.error || ''); return; }
+    var up = d.up || 0, down = d.down || 0;
+    _topCache.market = {
+      up: up, down: down, total: d.total || 0,
+      limit_up: d.limit_up || 0, limit_down: d.limit_down || 0,
+      ratio: down > 0 ? (up / down).toFixed(2) : (up > 0 ? '∞' : '—'),
+      ratio_num: down > 0 ? up / down : (up > 0 ? 99 : 0),
+    };
+    renderMarketTop();
+  }).catch(function () {
+    bar.innerHTML = _topCard('市场', '—', '读取失败');
+  });
 }
 
 function renderMoneyTop() {
   var bar = document.getElementById('indexbar');
-  bar.innerHTML = _topCard('资金面', '查看下方', '北向 / 两融 / 大宗');
+  if (_topCache.capital) { renderMoneyTop2(_topCache.capital); return; }
+  bar.innerHTML = _topCard('资金面', '…', '加载中');
+  jget('/api/capital/all?code=' + encodeURIComponent(state.code || ''), 300000)
+    .then(function (d) {
+      if (d.ok) {
+        // 顺手拉板块
+        return jget('/api/sector/stock?code=' + encodeURIComponent(state.code || ''), 300000)
+          .then(function (s) { d._sector = s; return d; })
+          .catch(function () { return d; });
+      }
+      return d;
+    })
+    .then(function (d) {
+      if (d && d.ok) { _topCache.capital = d; renderMoneyTop2(d); }
+      else { bar.innerHTML = _topCard('资金面', '—', (d && d.error) || ''); }
+    })
+    .catch(function () {
+      bar.innerHTML = _topCard('资金面', '—', '读取失败');
+    });
+}
+
+function renderMoneyTop2(d) {
+  var bar = document.getElementById('indexbar');
+  var parts = [];
+
+  // 北向
+  var nb = d.northbound || {};
+  if (nb.today !== undefined && nb.today !== null) {
+    var v = Number(nb.today) / 1e8;
+    parts.push(_topCard('北向今日', (v >= 0 ? '+' : '') + v.toFixed(1) + ' 亿',
+      nb.verdict || '', v >= 0 ? '#f87171' : '#4ade80'));
+  } else {
+    parts.push(_topCard('北向', '停披露', '2024-08 起取消逐日', '#6b7688'));
+  }
+
+  // 两融
+  var mg = d.margin || {};
+  var all = mg.all || {};
+  if (all.balance !== undefined && all.balance !== null) {
+    var b = Number(all.balance);
+    var balYi = b > 1e10 ? (b / 1e8) : b;
+    parts.push(_topCard('融资余额', Math.round(balYi).toLocaleString() + ' 亿',
+      mg.verdict || '', '#d7dee8'));
+  } else {
+    parts.push(_topCard('两融', '—', '', '#6b7688'));
+  }
+
+  // 板块
+  var sec = d._sector || {};
+  if (sec.sector || sec.name) {
+    var sp = sec.pct;
+    parts.push(_topCard('所属板块', sec.sector || sec.name,
+      sp !== undefined && sp !== null ? (sp >= 0 ? '+' : '') + sp + '%' : '',
+      sp !== undefined && sp !== null ? (sp >= 0 ? '#f87171' : '#4ade80') : '#8b98ac'));
+  } else {
+    parts.push(_topCard('板块', '—', '', '#6b7688'));
+  }
+
+  bar.innerHTML = parts.join('');
 }
 
 /* ================= 搜索（通用绑定） ================= */
