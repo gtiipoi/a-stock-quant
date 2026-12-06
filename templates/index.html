@@ -1823,19 +1823,31 @@ function renderBigChart() {
   if (!chartBig || !state.lastAnalyze) return;
   if (bigState.period === '5day') { renderBigIntraday(); return; }
   const d = state.lastAnalyze;
-  const agg = aggregateK(d, bigState.period);
-  if (!agg || !agg.dates.length) return;
+  const agg0 = aggregateK(d, bigState.period);
+  if (!agg0 || !agg0.dates.length) return;
+  // 补 25% 空点（让最后一根在 80% 位置）
+  const PAD2 = Math.round(agg0.dates.length * 0.25);
+  const padN2 = (n) => Array(n).fill(null);
+  const padD2 = (n) => Array(n).fill('-');
+  const agg = {
+    dates: agg0.dates.concat(Array(PAD2).fill('')),
+    kline: agg0.kline.concat(padD2(PAD2)),
+    vol: agg0.vol.concat(padN2(PAD2)),
+    macd: agg0.macd.concat(padN2(PAD2)),
+    label: agg0.label
+  };
 
   document.getElementById('bigTitle').textContent =
     (d.name || '') + ' ' + (d.code || '') + ' · ' + agg.label;
   document.getElementById('bigTip').textContent =
     agg.dates.length + ' 根K线　拖动下方滑块缩放　滚轮缩放';
 
-  // 算 MA（大图单独算，避免用日K的 MA 错位）
-  const closes = agg.kline.map(k => k[1]);
+  // 算 MA（大图单独算，跳过补的空点）
+  const closes = agg.kline.map(k => (Array.isArray(k) ? k[1] : null));
   const ma = (n) => closes.map((_, i) => {
-    if (i < n - 1) return null;
+    if (i < n - 1 || closes[i] === null) return null;
     const seg = closes.slice(i - n + 1, i + 1);
+    if (seg.some(x => x === null || x === undefined)) return null;
     return +(seg.reduce((a, b) => a + b, 0) / n).toFixed(2);
   });
   const ma5 = ma(5), ma10 = ma(10), ma20 = ma(20), ma60 = ma(60);
@@ -1845,8 +1857,9 @@ function renderBigChart() {
   if (bigState.layers.boll) {
     const n = 20;
     for (let i = 0; i < closes.length; i++) {
-      if (i < n - 1) { bollUp.push(null); bollMid.push(null); bollLow.push(null); continue; }
+      if (i < n - 1 || closes[i] === null) { bollUp.push(null); bollMid.push(null); bollLow.push(null); continue; }
       const seg = closes.slice(i - n + 1, i + 1);
+      if (seg.some(x => x === null || x === undefined)) { bollUp.push(null); bollMid.push(null); bollLow.push(null); continue; }
       const m = seg.reduce((a, b) => a + b, 0) / n;
       const sd = Math.sqrt(seg.reduce((a, b) => a + (b - m) ** 2, 0) / n);
       bollMid.push(+m.toFixed(2));
@@ -1925,8 +1938,8 @@ function renderBigChart() {
         axisLabel: { color: '#8b98ac', fontSize: 10 } }
     ],
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1, 2], start: 60, end: 100 },
-      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 8, height: 20, start: 60, end: 100,
+      { type: 'inside', xAxisIndex: [0, 1, 2], start: 55, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 8, height: 20, start: 55, end: 100,
         borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
     ],
     series: [
@@ -1957,12 +1970,22 @@ window.addEventListener('resize', () => { if (chartBig) chartBig.resize(); });
 
 function renderMainChart(d) {
   state.lastAnalyze = d;          // 图层要用
-  const dates = d.dates;
-  const kline = d.kline;
+  // 末尾补 25% 空点：让最后一根K线落在画面 80% 处，右边留白方便看趋势/画线
+  const PAD = Math.round((d.dates || []).length * 0.25);
+  const padNull = (n) => Array(n).fill(null);
+  const padDash = (n) => Array(n).fill('-');   // candlestick 不支持 null，用 '-'
+  const dates = d.dates.concat(Array(PAD).fill(''));
+  const kline = d.kline.concat(padDash(PAD));
+  const ma5 = (d.ma5 || []).concat(padNull(PAD));
+  const ma20 = (d.ma20 || []).concat(padNull(PAD));
+  const ma60 = (d.ma60 || []).concat(padNull(PAD));
+  const macd = (d.macd || []).concat(padNull(PAD));
+  const dif = (d.dif || []).concat(padNull(PAD));
+  const dea = (d.dea || []).concat(padNull(PAD));
   const vols = d.volume.map((v, i) => ({
     value: v,
-    itemStyle: { color: kline[i][1] >= kline[i][0] ? 'rgba(248,113,113,.55)' : 'rgba(74,222,128,.55)' }
-  }));
+    itemStyle: { color: (d.kline[i] && d.kline[i][1] >= d.kline[i][0]) ? 'rgba(248,113,113,.55)' : 'rgba(74,222,128,.55)' }
+  })).concat(padNull(PAD));
 
   /* 买卖点：映射到当前日期区间（category 轴必须用类别名做 x 值） */
   const b = (d.backtests || {})[state.strategy];
@@ -2001,24 +2024,25 @@ function renderMainChart(d) {
       { scale: true, gridIndex: 2, splitNumber: 2, splitLine: { lineStyle: { color: '#1d2636' } }, axisLabel: { color: '#8b98ac', fontSize: 10 } }
     ],
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1, 2], start: 55, end: 100 },
-      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 16, start: 55, end: 100, borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
+      // 数据末尾补了 25% 空点，所以 end=100 时最后一根正好落在 ~80% 位置
+      { type: 'inside', xAxisIndex: [0, 1, 2], start: 50, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 16, start: 50, end: 100, borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
     ],
     series: [
       { name: 'K线', type: 'candlestick', data: kline, xAxisIndex: 0, yAxisIndex: 0,
         itemStyle: { color: '#f87171', color0: '#4ade80', borderColor: '#f87171', borderColor0: '#4ade80' } },
-      { name: 'MA5', type: 'line', data: d.ma5, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#fbbf24' } },
-      { name: 'MA20', type: 'line', data: d.ma20, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#2b7aee' } },
-      { name: 'MA60', type: 'line', data: d.ma60, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#a78bfa' } },
+      { name: 'MA5', type: 'line', data: ma5, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#fbbf24' } },
+      { name: 'MA20', type: 'line', data: ma20, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#2b7aee' } },
+      { name: 'MA60', type: 'line', data: ma60, xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#a78bfa' } },
       { name: '买入', type: 'scatter', data: buyPts, xAxisIndex: 0, yAxisIndex: 0, symbol: 'triangle', symbolSize: 12, z: 10,
         itemStyle: { color: '#f87171', borderColor: '#fff', borderWidth: 1 }, label: { show: false } },
       { name: '卖出', type: 'scatter', data: sellPts, xAxisIndex: 0, yAxisIndex: 0, symbol: 'triangle', symbolRotate: 180, symbolSize: 12, z: 10,
         itemStyle: { color: '#4ade80', borderColor: '#fff', borderWidth: 1 }, label: { show: false } },
       { name: '成交量', type: 'bar', data: vols, xAxisIndex: 1, yAxisIndex: 1 },
-      { name: 'MACD', type: 'bar', data: d.macd, xAxisIndex: 2, yAxisIndex: 2,
+      { name: 'MACD', type: 'bar', data: macd, xAxisIndex: 2, yAxisIndex: 2,
         itemStyle: { color: p => (p.value >= 0 ? '#f87171' : '#4ade80') } },
-      { name: 'DIF', type: 'line', data: d.dif, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#fbbf24' } },
-      { name: 'DEA', type: 'line', data: d.dea, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#2b7aee' } }
+      { name: 'DIF', type: 'line', data: dif, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#fbbf24' } },
+      { name: 'DEA', type: 'line', data: dea, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#2b7aee' } }
 ,
         // 图层占位：布林带（大图弹窗用，这里留空占位以保持 series 索引稳定）
         { name: 'BOLL上', type: 'line', data: [], xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true,
