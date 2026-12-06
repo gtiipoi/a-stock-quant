@@ -51,11 +51,11 @@ def _judge(title: str, ntype: str) -> dict:
 
     # 回购里带"终止"的算利空
     if "终止" in text and "回购" in text:
-        return {"sentiment": "bad", "label": "利空", "color": "#f87171",
+        return {"sentiment": "bad", "label": "利空", "color": "#4ade80",
                 "reason": "回购终止"}
     # 回购专项贷款 / 回购方案 = 强利好
     if "回购" in text and not bad:
-        return {"sentiment": "good", "label": "利好", "color": "#4ade80",
+        return {"sentiment": "good", "label": "利好", "color": "#f87171",
                 "reason": "回购（" + "、".join(good[:2]) + "）"}
     if len(good) > len(bad):
         return {"sentiment": "good", "label": "利好", "color": "#4ade80",

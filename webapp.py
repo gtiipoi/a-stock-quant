@@ -2526,6 +2526,60 @@ def api_radar():
         return jsonify({"ok": False, "error": str(e)[:250]})
 
 
+
+
+@app.route("/api/timeline")
+def api_timeline():
+    import timeline as T
+    try:
+        return jsonify(T.build(force=request.args.get("force") == "1"))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
+
+
+@app.route("/api/bottom")
+def api_bottom():
+    """底部反转扫描（纯 K 线）"""
+    import bottom as B
+    codes = request.args.get("codes", "").strip()
+    min_score = int(request.args.get("min_score", 40))
+    if codes:
+        lst = [x.strip() for x in codes.replace("，", ",").replace(" ", ",").split(",") if x.strip()]
+    else:
+        lst = B.default_pool()
+        # 池子太小就补全市场跌幅榜
+        if len(lst) < 10:
+            try:
+                import market
+                uni = market._universe()
+                if uni is not None and len(uni):
+                    uni = uni.copy()
+                    if "pct" in uni.columns:
+                        uni = uni.sort_values("pct").head(120)
+                        lst += [str(c).zfill(6) for c in uni["code"].tolist()]
+                    lst = list(dict.fromkeys(lst))
+            except Exception:
+                pass
+    try:
+        return jsonify(B.scan(lst, min_score=min_score))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
+@app.route("/api/bottom/one")
+def api_bottom_one():
+    import bottom as B
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        return jsonify({"ok": True, "data": B.scan_one(code)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
