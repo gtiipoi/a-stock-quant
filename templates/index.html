@@ -740,7 +740,132 @@
   </div>
 
   <!-- ============ 自选股 ============ -->
-    <!-- ============ formula ============ -->
+  
+  <!-- ============ 板块联动 ============ -->
+  <div id="tab-sector" style="display:none">
+    <div class="card">
+      <h3>板块联动 <span>个股在板块里是强是弱</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <div class="searchbox">
+          <input id="codeS" placeholder="股票代码，如 002943" autocomplete="off">
+          <div class="sug" id="sugS"></div>
+        </div>
+        <button onclick="loadSectorStock()">查板块归属</button>
+        <button class="ghost" onclick="loadSectorBoard()">刷新板块排行</button>
+      </div>
+      <div id="sectorStockBox"></div>
+    </div>
+    <div class="grid" id="sectorBoards"></div>
+  </div>
+
+  <!-- ============ 资金面 ============ -->
+  <div id="tab-capital" style="display:none">
+    <div class="card">
+      <h3>资金面 <span>北向 / 两融 / 大宗交易</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <div class="searchbox">
+          <input id="codeU" placeholder="股票代码（查大宗交易，可留空看全市场）" autocomplete="off">
+          <div class="sug" id="sugU"></div>
+        </div>
+        <button onclick="loadCapital()">查询</button>
+      </div>
+      <div class="muted" id="capMsg"></div>
+    </div>
+    <div class="grid" id="capPanels"></div>
+  </div>
+
+  <!-- ============ 公司行为 ============ -->
+  <div id="tab-corporate" style="display:none">
+    <div class="card">
+      <h3>公司行为 <span>限售解禁 / 股本变动</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <div class="searchbox">
+          <input id="codeT" placeholder="股票代码，如 002943" autocomplete="off">
+          <div class="sug" id="sugT"></div>
+        </div>
+        <button onclick="loadCorporate()">查解禁</button>
+        <button class="ghost" onclick="loadUnlockCalendar()">全市场解禁日历</button>
+      </div>
+      <div id="corpBox"></div>
+    </div>
+    <div class="card" id="unlockCalWrap" style="display:none">
+      <h3>未来解禁日历 <span id="unlockCalTag"></span></h3>
+      <div class="tblwrap" style="max-height:460px;overflow:auto">
+        <table id="unlockCalTable"><thead><tr>
+          <th>解禁日</th><th>代码</th><th>名称</th><th>类型</th>
+          <th>解禁市值</th><th>占流通%</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 持仓相关性 ============ -->
+  <div id="tab-corr" style="display:none">
+    <div class="card">
+      <h3>持仓相关性 <span>以为分散了，其实重仓一个方向</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <button onclick="loadCorr()">分析当前持仓</button>
+        <span class="muted" style="align-self:center">用日收益率算，0.8 以上视为同涨同跌</span>
+      </div>
+      <div id="corrBox"></div>
+    </div>
+    <div class="card" id="corrMatrixWrap" style="display:none">
+      <h3>相关系数矩阵</h3>
+      <div class="tblwrap"><table id="corrMatrix"></table></div>
+    </div>
+  </div>
+
+  <!-- ============ 交易日志 ============ -->
+  <div id="tab-journal" style="display:none">
+    <div class="card">
+      <h3>交易日志 <span>记下「为什么」，复盘才有用</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <div class="searchbox">
+          <input id="codeJ" placeholder="股票代码" autocomplete="off">
+          <div class="sug" id="sugJ"></div>
+        </div>
+        <select id="jAction" style="padding:7px 10px">
+          <option>买入</option><option>卖出</option><option>观察</option>
+        </select>
+        <input id="jPrice" placeholder="价格" style="width:80px">
+        <input id="jShares" placeholder="股数" style="width:80px">
+      </div>
+      <div class="bar" style="margin-bottom:8px">
+        <input id="jReason" placeholder="当时为什么这么做？（一句话，这条最重要）" style="flex:1;min-width:280px">
+        <input id="jMood" placeholder="当时心态（可选）" style="width:180px">
+        <button onclick="addJournal()">记一笔</button>
+      </div>
+      <div class="muted" id="jMsg"></div>
+    </div>
+    <div class="card">
+      <h3>历史记录 <span id="jTag"></span></h3>
+      <div id="jList"></div>
+    </div>
+  </div>
+
+  <!-- ============ 导入导出 ============ -->
+  <div id="tab-import" style="display:none">
+    <div class="card">
+      <h3>导入持仓 <span>从券商/同花顺导出的 CSV</span></h3>
+      <div class="muted" style="margin-bottom:8px;line-height:1.8">
+        同花顺：交易 → 持仓 → 右键「导出」→ 选 CSV<br>
+        东财：交易 → 持仓 → 导出<br>
+        需要包含「证券代码」「证券数量」「成本价」三列（列名会自动识别）
+      </div>
+      <div class="bar" style="margin-bottom:8px">
+        <input type="file" id="csvFile" accept=".csv,.txt" style="padding:6px">
+        <button onclick="parseCsv()">解析预览</button>
+      </div>
+      <div id="csvResult"></div>
+    </div>
+    <div class="card">
+      <h3>导出 Excel</h3>
+      <div class="muted" style="margin-bottom:8px">导出的文件包含「持仓」和「交易日志」两个工作表</div>
+      <a href="/api/export/excel" class="tab" style="display:inline-block;text-decoration:none;padding:8px 16px">⬇ 下载 Excel</a>
+    </div>
+  </div>
+
+  <!-- ============ formula ============ -->
   <div id="tab-formula" style="display:none">
       <div class="card">
         <h3>公式 <span>支持 MA/EMA/REF/CROSS/HHV/LLV/SUM/COUNT 等</span></h3>
@@ -1114,6 +1239,10 @@ bindSearch(document.getElementById('code8'), document.getElementById('sug8'), ()
 bindSearch(document.getElementById('code9'), document.getElementById('sug9'), () => loadNews());
 bindSearch(document.getElementById('codeA'), document.getElementById('sugA'), () => loadDebate());
 bindSearch(document.getElementById('codeB'), document.getElementById('sugB'), () => loadHolders());
+bindSearch(document.getElementById('codeS'), document.getElementById('sugS'), () => loadSectorStock());
+bindSearch(document.getElementById('codeU'), document.getElementById('sugU'), () => loadCapital());
+bindSearch(document.getElementById('codeT'), document.getElementById('sugT'), () => loadCorporate());
+bindSearch(document.getElementById('codeJ'), document.getElementById('sugJ'), () => loadJournal());
 bindSearch(document.getElementById('codeC'), document.getElementById('sugC'), () => loadChipPage());
 
 /* ================= 单股分析 ================= */
@@ -2651,6 +2780,302 @@ function renderChipFund(f) {
     html += `<div class="kv"><span>换手率 5日 / 20日</span><b>${f.turnover_5d}% / ${f.turnover_20d}%</b></div>`;
   }
   box.innerHTML = html;
+}
+
+
+/* ================= 板块联动 ================= */
+async function loadSectorBoard() {
+  const box = document.getElementById('sectorBoards');
+  box.innerHTML = '<div class="card"><div class="muted">加载板块排行…</div></div>';
+  try {
+    const d = await jget('/api/sector/board', 120000);
+    if (!d.ok) { box.innerHTML = `<div class="card" style="color:#f87171">${d.error}</div>`; return; }
+    const tbl = (items, color, title) => `
+      <div class="card"><h3 style="color:${color}">${title}</h3>
+      ${items.map((x, i) => `<div class="kv">
+        <span>${i + 1}. ${x.name}
+          <span class="muted" style="font-size:11px">领涨 ${x.leader || '--'}</span></span>
+        <b style="color:${color}">${x.pct > 0 ? '+' : ''}${x.pct}%</b></div>
+        <div class="muted" style="font-size:10.5px;margin:-4px 0 4px 14px">
+          净流入 ${x.net_in} 亿 · 涨${x.up}跌${x.down}</div>`).join('')}
+      </div>`;
+    box.innerHTML = `<div class="card" style="grid-column:1/-1">
+        <div class="reason">${d.summary}</div></div>`
+      + tbl(d.top.slice(0, 10), '#f87171', '涨幅前十')
+      + tbl(d.bottom.slice(0, 10), '#4ade80', '跌幅前十');
+  } catch (e) { box.innerHTML = `<div class="card" style="color:#f87171">${e.message}</div>`; }
+}
+
+async function loadSectorStock() {
+  const code = (document.getElementById('codeS').value || '').trim() || state.code;
+  const box = document.getElementById('sectorStockBox');
+  if (!code) { box.innerHTML = '<div class="muted">先填代码</div>'; return; }
+  box.innerHTML = '<div class="muted">查板块归属…（首次要遍历板块，约 10 秒）</div>';
+  try {
+    const d = await jget(`/api/sector/stock?code=${encodeURIComponent(code)}`, 300000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    const ss = d.sector || {};
+    if (!ss.found) { box.innerHTML = `<div class="muted">${ss.note || '没找到所属板块'}</div>`; return; }
+    const m = ss.main;
+    const cls = ss.diff >= 2 ? '#f87171' : ss.diff <= -2 ? '#4ade80' : '#fbbf24';
+    box.innerHTML = `<div class="card" style="padding:12px;border-color:${cls}55;background:${cls}11">
+      <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:center">
+        <div><div class="muted">所属板块</div>
+          <div style="font-size:18px;font-weight:bold;color:#fff">${m.name}</div></div>
+        <div><div class="muted">板块涨跌</div>
+          <div style="font-size:16px;color:${m.pct >= 0 ? '#f87171' : '#4ade80'}">${m.pct > 0 ? '+' : ''}${m.pct}%</div></div>
+        <div><div class="muted">个股涨跌</div>
+          <div style="font-size:16px;color:${m.stock_pct >= 0 ? '#f87171' : '#4ade80'}">${m.stock_pct > 0 ? '+' : ''}${m.stock_pct}%</div></div>
+        ${d.rank ? `<div><div class="muted">板块排名</div>
+          <div style="font-size:16px;color:#d7dee8">第 ${d.rank.pos} / ${d.rank.total}</div></div>` : ''}
+      </div>
+      <div class="reason" style="margin-top:9px">${ss.verdict}</div>
+      ${d.market ? `<div class="muted" style="margin-top:6px;font-size:11.5px">
+        全市场：${d.market.summary}<br>
+        最强：${d.market.top3.join(' / ')}<br>
+        最弱：${d.market.bottom3.join(' / ')}</div>` : ''}
+    </div>`;
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+/* ================= 资金面 ================= */
+async function loadCapital() {
+  const code = (document.getElementById('codeU').value || '').trim();
+  const box = document.getElementById('capPanels');
+  const msg = document.getElementById('capMsg');
+  msg.textContent = '加载中…';
+  box.innerHTML = '';
+  try {
+    const q = code ? `?code=${encodeURIComponent(code)}` : '';
+    const d = await jget('/api/capital/all' + q, 300000);
+    msg.textContent = '';
+    if (!d.ok) { msg.textContent = '❌ ' + (d.error || '失败'); return; }
+
+    const nb = d.northbound || {};
+    const mg = d.margin || {};
+    const bt = d.block_trade || {};
+
+    let html = '';
+    // 北向
+    html += `<div class="card"><h3>北向资金 <span>${nb.date || ''}</span></h3>
+      <div class="reason" style="font-size:12px">${nb.verdict || '--'}</div>
+      ${(nb.today || []).map(x => `<div class="kv"><span>${x.board}</span>
+        <b>净买 ${x.net_buy ?? '--'} 亿</b></div>`).join('')}
+      ${nb.series && nb.series.length ? `<div class="muted" style="margin-top:6px;font-size:11px">
+        最近 ${nb.valid_days} 个有效交易日，5 日累计 ${nb.recent5_sum ?? '--'} 亿</div>` : ''}
+    </div>`;
+
+    // 两融
+    html += `<div class="card"><h3>融资融券 <span>杠杆资金</span></h3>
+      <div class="reason" style="font-size:12px;margin-bottom:8px">${mg.verdict || '--'}</div>
+      ${mg.all ? `<div class="kv"><span>全市场融资余额</span><b>${mg.all.fin_balance_yi} 亿</b></div>
+        <div class="kv"><span>30 日变化</span>
+          <b style="color:${(mg.all.chg_pct_30d || 0) > 0 ? '#f87171' : '#4ade80'}">${mg.all.chg_pct_30d ?? '--'}%</b></div>
+        <div class="kv"><span>数据日期</span><b>${mg.all.date}</b></div>` : ''}
+      ${mg.sse ? `<div class="kv"><span>上交所两融余额</span><b>${mg.sse.balance_yi} 亿</b></div>` : ''}
+    </div>`;
+
+    // 大宗
+    html += `<div class="card"><h3>大宗交易 <span>${bt.available ? bt.count + ' 笔' : '无'}</span></h3>
+      <div class="reason" style="font-size:12px">${bt.verdict || bt.note || '--'}</div>
+      ${bt.available ? (bt.items || []).slice(0, 6).map(x => `<div class="kv">
+        <span>${x.date} ${x.code} ${x.name}</span>
+        <b style="color:${(x.discount || 0) < -10 ? '#f87171' : '#d7dee8'}">${x.discount ?? '--'}%</b></div>`).join('') : ''}
+    </div>`;
+
+    box.innerHTML = html;
+  } catch (e) { msg.textContent = '❌ ' + e.message; }
+}
+
+/* ================= 公司行为 ================= */
+async function loadCorporate() {
+  const code = (document.getElementById('codeT').value || '').trim() || state.code;
+  const box = document.getElementById('corpBox');
+  if (!code) { box.innerHTML = '<div class="muted">先填代码</div>'; return; }
+  box.innerHTML = '<div class="muted">查询中…</div>';
+  try {
+    const d = await jget(`/api/corporate/unlock?code=${encodeURIComponent(code)}`, 200000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    if (!d.available) { box.innerHTML = `<div class="muted">${d.note}</div>`; return; }
+
+    const lv = { high: '#f87171', medium: '#fbbf24', low: '#4ade80', safe: '#8b98ac' }[d.level] || '#8b98ac';
+    let html = `<div class="card" style="padding:12px;border-color:${lv}55;background:${lv}11">
+      <div style="font-size:15px;font-weight:bold;color:${lv}">解禁风险：${d.level === 'high' ? '高' : d.level === 'medium' ? '中' : d.level === 'low' ? '低' : '无'}</div>
+      <div class="reason" style="margin-top:6px">${d.verdict}</div>
+    </div>`;
+
+    if (d.batches && d.batches.length) {
+      html += `<div class="tblwrap" style="margin-top:8px;max-height:300px;overflow:auto">
+        <table><thead><tr><th>解禁日</th><th>还剩</th><th>股东数</th><th>解禁股数</th><th>市值</th><th>占流通</th></tr></thead><tbody>
+        ${d.batches.map(b => `<tr>
+          <td>${b.date}</td><td>${b.days_left} 天</td><td>${b.holders ?? '--'}</td>
+          <td>${(b.shares / 1e6).toFixed(0)} 万</td><td>${b.value_yi} 亿</td>
+          <td>${b.pct_float != null ? (b.pct_float * 100).toFixed(1) + '%' : '--'}</td></tr>`).join('')}
+        </tbody></table></div>`;
+    } else {
+      html += `<div class="muted" style="margin-top:8px">未来没有解禁安排</div>`;
+    }
+    if (d.past_count) {
+      html += `<div class="muted" style="margin-top:8px;font-size:11.5px">历史已完成 ${d.past_count} 批解禁</div>`;
+    }
+    box.innerHTML = html;
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+async function loadUnlockCalendar() {
+  const wrap = document.getElementById('unlockCalWrap');
+  const tag = document.getElementById('unlockCalTag');
+  wrap.style.display = 'block';
+  tag.textContent = '加载中…';
+  try {
+    const d = await jget('/api/corporate/calendar?days=60', 250000);
+    if (!d.ok) { tag.textContent = d.error || '失败'; return; }
+    if (!d.available) { tag.textContent = d.note || '无数据'; return; }
+    tag.textContent = d.note || '';
+    document.querySelector('#unlockCalTable tbody').innerHTML = (d.items || []).map(x => {
+      const p = x.pct_float;
+      const c = p == null ? '#8b98ac' : p >= 10 ? '#f87171' : p >= 5 ? '#fbbf24' : '#4ade80';
+      return `<tr><td>${x.date}</td><td>${x.code}</td><td>${x.name}</td>
+        <td class="muted" style="font-size:11px">${(x.type || '').slice(0, 10)}</td>
+        <td>${x.value_yi} 亿</td>
+        <td style="color:${c}">${p != null ? p + '%' : '--'}</td></tr>`;
+    }).join('');
+  } catch (e) { tag.textContent = '❌ ' + e.message; }
+}
+
+/* ================= 持仓相关性 ================= */
+async function loadCorr() {
+  const box = document.getElementById('corrBox');
+  const mw = document.getElementById('corrMatrixWrap');
+  box.innerHTML = '<div class="muted">计算中…（要拉每只票的 K 线）</div>';
+  try {
+    const d = await jget('/api/correlation', 300000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    if (!d.available) { box.innerHTML = `<div class="muted">${d.note}</div>`; mw.style.display = 'none'; return; }
+
+    const hi = d.high_pairs || [];
+    const cls = hi.length ? '#f87171' : '#4ade80';
+    let html = `<div class="card" style="padding:12px;border-color:${cls}55;background:${cls}11">
+      <div class="reason">${d.verdict}</div>
+      <div class="muted" style="margin-top:6px;font-size:11.5px">${d.samples} 个交易日样本 · ${d.note}</div>
+    </div>
+    <div style="margin-top:10px">`;
+    html += d.pairs.map(p => {
+      const c = p.corr >= 0.8 ? '#f87171' : p.corr <= -0.3 ? '#4ade80' : '#8b98ac';
+      const w = Math.abs(p.corr) * 100;
+      return `<div class="kv"><span>${p.a} vs ${p.b}</span>
+        <b style="color:${c}">${p.corr}</b></div>
+        <div style="height:4px;background:#1a2233;border-radius:2px;margin:-4px 0 6px 14px;width:60%">
+          <div style="height:100%;width:${w}%;background:${c};border-radius:2px"></div></div>`;
+    }).join('');
+    html += '</div>';
+    box.innerHTML = html;
+
+    // 矩阵
+    mw.style.display = 'block';
+    const codes = d.codes;
+    let m = '<thead><tr><th></th>' + codes.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+    d.matrix.forEach((row, i) => {
+      m += `<tr><th>${codes[i]}</th>` + row.map(v => {
+        if (v === null) return '<td>--</td>';
+        const c = v >= 0.8 ? '#f87171' : v <= -0.3 ? '#4ade80' : '#8b98ac';
+        return `<td style="color:${c}">${v}</td>`;
+      }).join('') + '</tr>';
+    });
+    m += '</tbody>';
+    document.getElementById('corrMatrix').innerHTML = m;
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+/* ================= 交易日志 ================= */
+async function addJournal() {
+  const msg = document.getElementById('jMsg');
+  const body = {
+    code: (document.getElementById('codeJ').value || '').trim() || state.code,
+    action: document.getElementById('jAction').value,
+    price: document.getElementById('jPrice').value || null,
+    shares: document.getElementById('jShares').value || null,
+    reason: document.getElementById('jReason').value.trim(),
+    mood: document.getElementById('jMood').value.trim(),
+  };
+  if (!body.code) { msg.textContent = '先填代码'; return; }
+  if (!body.reason) {
+    if (!confirm('没写理由。日志的价值就在理由，确定要记？')) return;
+  }
+  try {
+    const r = await fetch('/api/journal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!d.ok) { msg.textContent = '❌ ' + d.error; return; }
+    msg.textContent = `✅ 已记录（第 ${d.total} 条）`;
+    msg.style.color = '#4ade80';
+    document.getElementById('jReason').value = '';
+    document.getElementById('jMood').value = '';
+    document.getElementById('jPrice').value = '';
+    document.getElementById('jShares').value = '';
+    document.getElementById('jList').dataset.done = '';
+    loadJournal();
+  } catch (e) { msg.textContent = '❌ ' + e.message; }
+}
+
+async function loadJournal() {
+  const box = document.getElementById('jList');
+  const tag = document.getElementById('jTag');
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await jget('/api/journal?limit=100', 60000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    tag.textContent = `${d.count} 条 · 有理由的占 ${d.stats.reason_rate}%`;
+    if (!d.count) {
+      box.innerHTML = `<div class="muted">还没有记录。${d.note}</div>`;
+      return;
+    }
+    box.innerHTML = d.items.map(x => {
+      const c = x.action === '买入' ? '#f87171' : x.action === '卖出' ? '#4ade80' : '#8b98ac';
+      return `<div style="padding:8px 0;border-bottom:1px dashed #232d3f">
+        <div style="font-size:12.5px">
+          <b style="color:${c}">${x.action}</b>
+          <b>${x.code}</b>
+          ${x.price ? `<span class="muted">@ ${x.price}</span>` : ''}
+          ${x.shares ? `<span class="muted">× ${x.shares} 股</span>` : ''}
+          <span class="muted" style="float:right">${x.date}</span>
+        </div>
+        ${x.reason ? `<div style="font-size:12px;color:#d7dee8;margin-top:3px">「${x.reason}」</div>` : '<div class="muted" style="font-size:11px;margin-top:3px">（没写理由）</div>'}
+        ${x.mood ? `<div class="muted" style="font-size:11px">当时心态：${x.mood}</div>` : ''}
+      </div>`;
+    }).join('');
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+/* ================= CSV 导入 ================= */
+async function parseCsv() {
+  const box = document.getElementById('csvResult');
+  const f = document.getElementById('csvFile').files[0];
+  if (!f) { box.innerHTML = '<div class="muted">先选个 CSV 文件</div>'; return; }
+  box.innerHTML = '<div class="muted">解析中…</div>';
+  try {
+    const text = await f.text();
+    const r = await fetch('/api/import/csv', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const d = await r.json();
+    if (!d.ok) {
+      box.innerHTML = `<div style="color:#f87171">${d.error}</div>
+        ${d.headers ? `<div class="muted" style="font-size:11px;margin-top:6px">文件列名：${d.headers.join(' / ')}</div>` : ''}`;
+      return;
+    }
+    box.innerHTML = `<div class="card" style="padding:10px">
+      <div class="reason" style="font-size:12px">${d.note}</div>
+      <div class="tblwrap" style="margin-top:8px;max-height:300px;overflow:auto">
+      <table><thead><tr><th>代码</th><th>名称</th><th>股数</th><th>成本价</th></tr></thead><tbody>
+      ${(d.items || []).map(x => `<tr><td>${x.code}</td><td>${x.name}</td><td>${x.shares}</td><td>${x.cost}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${d.skipped && d.skipped.length ? `<div class="muted" style="margin-top:6px;font-size:11px">跳过了 ${d.skipped.length} 条（代码格式不对）：${d.skipped.join(', ')}</div>` : ''}
+    </div>`;
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
 }
 
 /* ================= 持仓台账（重写：账户 + 盯盘 + 编辑/卖出 + 复盘） ================= */
@@ -4492,7 +4917,18 @@ var GROUPS = {
     subs: [
       { id: 'positions', label: '持仓台账' },
       { id: 'watch', label: '自选股' },
+      { id: 'corr', label: '相关性分析' },
+      { id: 'journal', label: '交易日志' },
+      { id: 'import', label: '导入导出' },
       { id: 'push', label: '推送设置' },
+    ],
+  },
+  money: {
+    label: '资金与公司',
+    subs: [
+      { id: 'sector', label: '板块联动' },
+      { id: 'capital', label: '资金面' },
+      { id: 'corporate', label: '公司行为' },
     ],
   },
   tech: {
@@ -4553,6 +4989,11 @@ function allSubIds() {
 function activateSub(sub) {
   if (sub === 'positions') { if (!posReport || posDirty) loadPositions(); }
   if (sub === 'watch') renderWatch();
+  if (sub === 'corr') { if (!document.getElementById('corrBox').dataset.done) { document.getElementById('corrBox').dataset.done = '1'; loadCorr(); } }
+  if (sub === 'journal') { if (!document.getElementById('jList').dataset.done) { document.getElementById('jList').dataset.done = '1'; loadJournal(); } }
+  if (sub === 'sector') { if (!document.getElementById('sectorBoards').dataset.done) { document.getElementById('sectorBoards').dataset.done = '1'; loadSectorBoard(); } }
+  if (sub === 'capital') { if (!document.getElementById('capPanels').dataset.done) { document.getElementById('capPanels').dataset.done = '1'; loadCapital(); } }
+  if (sub === 'corporate') { }
   if (sub === 'single') {
     setTimeout(() => [chartMain, chartEq, chartPat, chartMin].forEach(c => c && c.resize()), 60);
   }

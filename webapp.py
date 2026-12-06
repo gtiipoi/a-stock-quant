@@ -1799,6 +1799,229 @@ def api_alerts():
         return jsonify({"ok": False, "error": str(e)[:200]})
 
 
+
+
+# ---------------- 板块联动 ----------------
+@app.route("/api/sector/board")
+def api_sector_board():
+    import sector as S
+    try:
+        return jsonify(S.board_rank())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/sector/list")
+def api_sector_list():
+    import sector as S
+    try:
+        return jsonify(S.sector_list())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/sector/stocks")
+def api_sector_stocks():
+    import sector as S
+    label = (request.args.get("label") or "").strip()
+    if not label:
+        return jsonify({"ok": False, "error": "需要 label 参数"})
+    try:
+        return jsonify(S.sector_stocks(label))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/sector/stock")
+def api_sector_stock():
+    import sector as S
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        r = S.context(code)
+        r["name"] = stock_name(code)
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+# ---------------- 资金面 ----------------
+@app.route("/api/capital/northbound")
+def api_cap_north():
+    import capital as C
+    try:
+        return jsonify(C.northbound())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/capital/margin")
+def api_cap_margin():
+    import capital as C
+    try:
+        return jsonify(C.margin())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/capital/blocks")
+def api_cap_blocks():
+    import capital as C
+    code = request.args.get("code")
+    if code:
+        code, err = _one_code(code)
+        if err:
+            return jsonify({"ok": False, "error": err})
+    try:
+        return jsonify(C.block_trade(code=code, days=int(request.args.get("days", 30))))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/capital/all")
+def api_cap_all():
+    import capital as C
+    code = request.args.get("code")
+    if code:
+        code, _ = _one_code(code)
+    try:
+        return jsonify(C.summary(code))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+# ---------------- 公司行为 ----------------
+@app.route("/api/corporate/unlock")
+def api_corp_unlock():
+    import corporate as CO
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        r = CO.unlock(code)
+        r["name"] = stock_name(code)
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/corporate/calendar")
+def api_corp_calendar():
+    import corporate as CO
+    try:
+        return jsonify(CO.unlock_calendar(days=int(request.args.get("days", 60))))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/corporate/sharechange")
+def api_corp_sharechange():
+    import corporate as CO
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        return jsonify(CO.share_change(code))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+# ---------------- 持仓相关性 ----------------
+@app.route("/api/correlation")
+def api_correlation():
+    import portfolio_extra as PE
+    import positions as pos_mod
+
+    codes = request.args.get("codes")
+    if codes:
+        code_list = [c.strip() for c in codes.split(",") if c.strip()]
+    else:
+        code_list = [x.get("code") for x in pos_mod.load_items()]
+
+    def prov(c):
+        return prepare(c)
+
+    try:
+        return jsonify(PE.correlation(code_list, df_provider=prov))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+# ---------------- 交易日志 ----------------
+@app.route("/api/journal", methods=["GET"])
+def api_journal_list():
+    import portfolio_extra as PE
+    code = request.args.get("code")
+    try:
+        return jsonify(PE.journal_list(code=code, limit=int(request.args.get("limit", 100))))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/journal", methods=["POST"])
+def api_journal_add():
+    import portfolio_extra as PE
+    try:
+        b = request.get_json(force=True, silent=True) or {}
+        code, err = _one_code(b.get("code"))
+        if err:
+            return jsonify({"ok": False, "error": err})
+        return jsonify(PE.journal_add(
+            code=code,
+            action=b.get("action", "买入"),
+            price=float(b["price"]) if b.get("price") not in (None, "") else None,
+            shares=int(float(b["shares"])) if b.get("shares") not in (None, "") else None,
+            reason=b.get("reason", ""),
+            mood=b.get("mood", ""),
+            date=b.get("date"),
+        ))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/journal/<int:entry_id>", methods=["DELETE"])
+def api_journal_delete(entry_id):
+    import portfolio_extra as PE
+    try:
+        return jsonify(PE.journal_delete(entry_id))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+# ---------------- CSV 导入 / Excel 导出 ----------------
+@app.route("/api/import/csv", methods=["POST"])
+def api_import_csv():
+    """解析 CSV 内容（不直接写库，先给用户核对）"""
+    import portfolio_extra as PE
+    try:
+        b = request.get_json(force=True, silent=True) or {}
+        text = b.get("text") or ""
+        return jsonify(PE.parse_positions_csv(text))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/export/excel")
+def api_export_excel():
+    import portfolio_extra as PE
+    try:
+        rep = api_positions_report().get_json()
+        try:
+            jr = PE.journal_list(limit=500)
+        except Exception:
+            jr = None
+        data, fname = PE.export_excel(rep, jr)
+        if data is None:
+            return jsonify({"ok": False, "error": fname})
+        from flask import send_file
+        import io as _io
+        return send_file(_io.BytesIO(data), as_attachment=True, download_name=fname,
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
