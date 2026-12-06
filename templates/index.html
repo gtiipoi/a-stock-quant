@@ -270,6 +270,19 @@
   .ai-quick button{padding:4px 10px;font-size:11px;background:#161d2b;color:#8b98ac;
     border:1px solid #232d3f;border-radius:14px;cursor:pointer}
   .ai-quick button:hover{color:#2b7aee;border-color:#2b7aee}
+
+  /* ===== 纪律页折叠（只影响 #tab-discipline 内的 .disc-sec）===== */
+  .disc-sec > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;
+    padding:0;margin:0}
+  .disc-sec > summary::-webkit-details-marker{display:none}
+  .disc-sec > summary::after{content:'▶';font-size:9px;color:#3a4a63;margin-left:auto;
+    transition:transform .15s;flex-shrink:0}
+  .disc-sec[open] > summary::after{transform:rotate(90deg);color:#2b7aee}
+  .disc-sec > summary .ds-sum{font-size:11.5px;color:#8b98ac;margin-left:8px;font-weight:normal}
+  .disc-sec > summary:hover .ds-sum{color:#d7dee8}
+  .disc-sec[open] > summary{margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid #232d3f}
+  .disc-sec > summary h3{display:inline;margin:0;font-size:13px;color:#e3e9f2;
+    font-weight:600;padding:0}
 </style>
 </head>
 <body>
@@ -520,34 +533,34 @@
         </div>
       </div>
     </div>
-    <div class="card" id="discUpgradeCard" style="display:none">
-      <h3>升级路径 <span id="discUpTag"></span></h3>
+    <details class="card disc-sec" id="discUpgradeCard" style="display:none" open>
+      <summary><h3>📈 升级路径</h3><span class="ds-sum" id="ssUp">—</span></summary>
       <div id="discUpgrade"></div>
-    </div>
-    <div class="card" id="discCostCard" style="display:none;border-color:#f8717144">
-      <h3>违规成本 <span>纪律不是束缚，是省钱</span></h3>
+    </details>
+    <details class="card disc-sec" id="discCostCard" style="display:none;border-color:#f8717144" open>
+      <summary><h3>⚠️ 违规成本</h3><span class="ds-sum" id="ssCost">—</span></summary>
       <div id="discCost"></div>
-    </div>
-    <div class="card" id="discActCard" style="display:none">
-      <h3>改进行动 <span>按性价比排序，先做哪个</span></h3>
+    </details>
+    <details class="card disc-sec" id="discActCard" style="display:none">
+      <summary><h3>🎯 改进行动</h3><span class="ds-sum" id="ssAct">—</span></summary>
       <div id="discActions"></div>
-    </div>
-    <div class="card" id="discBadgeCard" style="display:none">
-      <h3>成就徽章 <span id="discBadgeTag"></span></h3>
+    </details>
+    <details class="card disc-sec" id="discBadgeCard" style="display:none">
+      <summary><h3>🎖️ 成就徽章</h3><span class="ds-sum" id="ssBadge">—</span></summary>
       <div id="discBadges"></div>
-    </div>
-    <div class="card">
-      <h3>四类纪律 <span>哪块在拖后腿</span></h3>
+    </details>
+    <details class="card disc-sec" open>
+      <summary><h3>📊 四类纪律</h3><span class="ds-sum" id="ssCat">—</span></summary>
       <div id="discCats"></div>
-    </div>
-    <div class="card">
-      <h3>铁律判定 <span id="discTag"></span></h3>
+    </details>
+    <details class="card disc-sec" open>
+      <summary><h3>⚖️ 铁律判定</h3><span class="ds-sum" id="ssRules">—</span></summary>
       <div id="discRules"></div>
-    </div>
-    <div class="card">
-      <h3>完整纪律原文 <span>10 章 49 条 · 点章节展开</span></h3>
+    </details>
+    <details class="card disc-sec">
+      <summary><h3>📖 完整纪律原文</h3><span class="ds-sum" id="ssChapters">10 章 49 条</span></summary>
       <div id="discChapters"></div>
-    </div>
+    </details>
   </div>
 
   <!-- ============ 考试推演（独立页：过去考试 + 现在往后猜，同一张图） ============ -->
@@ -3903,8 +3916,11 @@ async function loadDiscipline() {
     if (d.upgrade) {
       const u = d.upgrade;
       document.getElementById('discUpgradeCard').style.display = 'block';
-      document.getElementById('discUpTag').textContent =
-        u.next ? `距离 ${u.next.g} 级还差 ${u.need} 分` : '已满级';
+      const upTag = document.getElementById('discUpTag');
+      if (upTag) upTag.textContent = u.next ? `距离 ${u.next.g} 级还差 ${u.need} 分` : '已满级';
+      const _c2 = document.getElementById('ssUp'); if (_c2) _c2.textContent =
+        u.next ? `${u.cur.g} ${u.cur.name} → ${u.next.g} ${u.next.name} · 还差 ${u.need} 分`
+               : '已满级';
       document.getElementById('discUpgrade').innerHTML = `
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
           <div style="text-align:center">
@@ -3935,6 +3951,8 @@ async function loadDiscipline() {
     if (d.violation_cost && d.violation_cost.items.length) {
       const vc = d.violation_cost;
       document.getElementById('discCostCard').style.display = 'block';
+      const _c1 = document.getElementById('ssCost'); if (_c1) _c1.textContent =
+        `多亏 ${vc.total_extra.toLocaleString()} 元 · 占本金 ${vc.pct_of_capital}%`;
       document.getElementById('discCost').innerHTML = `
         <div style="text-align:center;padding:12px;background:rgba(248,113,113,.08);
           border-radius:8px;margin-bottom:12px">
@@ -3960,6 +3978,8 @@ async function loadDiscipline() {
     // ══════════ 改进行动 ══════════
     if (d.actions && d.actions.items.length) {
       document.getElementById('discActCard').style.display = 'block';
+      const _c3 = document.getElementById('ssAct'); if (_c3) _c3.textContent =
+        `${d.actions.items.length} 条 · 全做到 +${d.actions.total_gain} 分`;
       document.getElementById('discActions').innerHTML = `
         <div style="font-size:11px;color:#8b98ac;margin-bottom:9px">
           ${d.actions.note}　·　最划算的排最前面</div>
@@ -3980,8 +4000,10 @@ async function loadDiscipline() {
     // ══════════ 成就徽章 ══════════
     if (d.badges) {
       document.getElementById('discBadgeCard').style.display = 'block';
-      document.getElementById('discBadgeTag').textContent =
-        `已解锁 ${d.badge_unlocked} / ${d.badge_total}`;
+      const bTag = document.getElementById('discBadgeTag');
+      if (bTag) bTag.textContent = `已解锁 ${d.badge_unlocked} / ${d.badge_total}`;
+      const _c4 = document.getElementById('ssBadge'); if (_c4) _c4.textContent =
+        `${d.badge_unlocked} / ${d.badge_total} 已解锁`;
       document.getElementById('discBadges').innerHTML =
         `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px">
           ${d.badges.map(b => `
@@ -3998,6 +4020,11 @@ async function loadDiscipline() {
     }
 
     // ── 分类进度 ──
+    const ssCatEl = document.getElementById('ssCat');
+    if (ssCatEl) {
+      const worst = Object.entries(d.by_cat).sort((a, b) => a[1].pct - b[1].pct)[0];
+      ssCatEl.textContent = `最弱：${worst[0]} ${worst[1].pct}%`;
+    }
     cats.innerHTML = Object.entries(d.by_cat).map(([c, v]) => {
       const col = v.pct >= 80 ? '#4ade80' : v.pct >= 50 ? '#fbbf24' : '#f87171';
       return `<div style="margin-bottom:11px">
@@ -4013,7 +4040,9 @@ async function loadDiscipline() {
     }).join('');
 
     // ── 铁律卡片 ──
-    tag.textContent = `${d.total_rules} 条 · 违反的排前面`;
+    if (tag) tag.textContent = `${d.total_rules} 条 · 违反的排前面`;
+    const ssR = document.getElementById('ssRules');
+    if (ssR) ssR.textContent = `${d.total_rules} 条 · 违反 ${d.violated_count} 条`;
     rules.innerHTML = d.items.map(x => {
       const col = x.ok ? '#4ade80' : '#f87171';
       const bg = x.ok ? 'transparent' : 'rgba(248,113,113,.05)';
@@ -4038,6 +4067,7 @@ async function loadDiscipline() {
   } catch (e) {
     hero.innerHTML = `<div style="color:#f87171">${e.message}</div>`;
   }
+  initDiscCollapse();
 }
 
 
@@ -4075,6 +4105,8 @@ async function loadDiscChapters() {
         </div>
       </details>`).join('');
 
+    const ssCh = document.getElementById('ssChapters');
+    if (ssCh) ssCh.textContent = `${d.chapters.length} 章 ${d.total_items} 条`;
     box.insertAdjacentHTML('beforeend', `
       <div style="text-align:center;padding:13px;margin-top:6px;background:#1a2233;
         border-radius:8px;font-size:12px;color:#fbbf24;line-height:1.9">
@@ -4085,6 +4117,23 @@ async function loadDiscChapters() {
         共 ${d.total_items} 条 · 标「可自动判」的会在上面的判定里检查
       </div>`);
   } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
+
+/* 纪律页折叠状态记忆 */
+function initDiscCollapse() {
+  const KEY = 'discOpen';
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+
+  document.querySelectorAll('#tab-discipline details.disc-sec').forEach((el, i) => {
+    const key = el.id || ('disc' + i);
+    if (key in st) el.open = st[key];
+    el.addEventListener('toggle', () => {
+      st[key] = el.open;
+      try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
+    });
+  });
 }
 
 /* ================= 新手必读 ================= */
