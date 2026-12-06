@@ -11,6 +11,7 @@
   .wrap{max-width:1180px;margin:0 auto}
   h1{font-size:19px;margin-bottom:10px;color:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   h1 .sub{font-size:12px;color:#8b98ac;font-weight:normal}
+    h1 #subtitle{font-size:19px;color:#fff}
   /* 大盘 */
   .indexbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
   .idx{background:#161d2b;border:1px solid #232d3f;border-radius:8px;padding:9px 13px}
@@ -169,29 +170,82 @@
     table{font-size:12px}
     th,td{padding:7px 8px}
   }
-</style>
+
+    /* ===== 侧边栏布局 ===== */
+    body{display:flex;margin:0;min-height:100vh;align-items:flex-start}
+    .sidebar{
+      width:206px;flex:0 0 206px;align-self:stretch;
+      background:#0d131d;border-right:1px solid #232d3f;
+      position:sticky;top:0;height:100vh;overflow-y:auto;
+      padding:16px 0 24px;box-sizing:border-box;
+    }
+    .sidebar::-webkit-scrollbar{width:6px}
+    .sidebar::-webkit-scrollbar-thumb{background:#232d3f;border-radius:3px}
+    .brand{padding:0 16px 16px;font-size:14px;font-weight:bold;color:#fff;letter-spacing:.3px}
+    .brand small{display:block;font-size:10.5px;color:#5a6678;font-weight:normal;margin-top:3px}
+    .nav-group{margin-bottom:2px}
+    .nav-head{
+      padding:9px 16px;font-size:13px;color:#8b98ac;cursor:pointer;
+      display:flex;align-items:center;justify-content:space-between;
+      user-select:none;transition:color .12s;
+    }
+    .nav-head:hover{color:#d7dee8}
+    .nav-group.active .nav-head{color:#2b7aee;font-weight:600}
+    .nav-head .arw{font-size:9px;color:#3a4a63;transition:transform .15s}
+    .nav-group.active .nav-head .arw{transform:rotate(90deg);color:#2b7aee}
+    .nav-subs{display:none;padding:2px 0 6px}
+    .nav-group.active .nav-subs{display:block}
+    .nav-item{
+      display:block;padding:7px 16px 7px 30px;font-size:12.5px;
+      color:#7b8798;cursor:pointer;border-left:2px solid transparent;
+      transition:all .12s;
+    }
+    .nav-item:hover{color:#d7dee8;background:#141b27}
+    .nav-item.active{color:#fff;background:#1a2233;border-left-color:#2b7aee}
+    .side-foot{padding:14px 16px 0;margin-top:10px;border-top:1px solid #1b2330;font-size:10.5px;color:#4a5464;line-height:1.7}
+    .wrap{flex:1;min-width:0;max-width:1480px;margin:0;padding:16px 26px 40px;box-sizing:border-box}
+    .nav-toggle{display:none}
+
+    @media (max-width:900px){
+      body{display:block}
+      .sidebar{
+        width:auto;flex:none;height:auto;
+        position:sticky;top:0;z-index:60;
+        border-right:none;border-bottom:1px solid #232d3f;
+        padding:9px 13px;overflow:visible;
+        display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+      }
+      .brand{padding:0;font-size:13px;flex:1}
+      .brand small{display:none}
+      .nav-toggle{
+        display:block;position:static;
+        background:#1a2233;border:1px solid #2a3444;color:#9aa7b8;
+        border-radius:5px;padding:5px 13px;font-size:12px;cursor:pointer;
+      }
+      #sideNav{display:none;width:100%;margin-top:9px;max-height:62vh;overflow-y:auto}
+      .sidebar.open #sideNav{display:block}
+      .nav-head{padding:8px 2px;font-size:12.5px}
+      .nav-item{padding:8px 2px 8px 14px;font-size:12.5px}
+      .wrap{padding:12px 12px 40px;max-width:none}
+    }
+  </style>
 </head>
 <body>
+<aside class="sidebar" id="sidebar">
+  <div class="brand">📈 量化工具<small id="sideSub">输入代码或名称</small></div>
+  <button class="nav-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">目录 ▾</button>
+  <nav id="sideNav"></nav>
+  <div class="side-foot" id="sideFoot"></div>
+</aside>
+
 <div class="wrap">
-  <h1>📈 A股量化工具 <span class="sub" id="subtitle">输入代码或名称，回车分析</span></h1>
+  <h1><span id="subtitle">输入代码或名称，回车分析</span></h1>
 
   <div class="indexbar" id="indexbar"><div class="idx"><div class="n">大盘</div><div class="v">加载中…</div></div></div>
 
   <div class="statusbar" id="statusbar">
     <span><span class="dot warn"></span>正在自检…</span>
   </div>
-
-  <div class="tabs">
-    <button class="tab" id="tabbtn-positions" onclick="switchTab('positions')">持仓</button>
-    <button class="tab active" id="tabbtn-tech" onclick="switchTab('tech')">技术面</button>
-    <button class="tab" id="tabbtn-news" onclick="switchTab('news')">消息面</button>
-    <button class="tab" id="tabbtn-chip" onclick="switchTab('chip')">筹码面</button>
-    <button class="tab" id="tabbtn-pick" onclick="switchTab('pick')">选股</button>
-    <button class="tab" id="tabbtn-summary" onclick="switchTab('summary')">总结</button>
-  </div>
-
-  <!-- 二级标签栏（由 switchTab 动态填充） -->
-  <div class="tabs sub-tabs" id="subTabs" style="display:none;margin-top:-4px"></div>
 
   <div class="err" id="err"></div>
 
@@ -4542,41 +4596,49 @@ function subTab(sub) {
   const conf = GROUPS[g];
   if (!conf.subs.some(x => x.id === sub)) return;
 
-  // 隐藏本组其它子页
   conf.subs.forEach(x => {
     const el = document.getElementById('tab-' + x.id);
     if (el) el.style.display = (x.id === sub) ? 'block' : 'none';
   });
 
-  // 二级按钮高亮
-  document.querySelectorAll('#subTabs .tab').forEach(b => {
-    b.className = 'tab' + (b.dataset.sub === sub ? ' active' : '');
-  });
-
   curSub = sub;
+
+  // 只更新侧栏的高亮状态，不重渲染整棵树（避免闪烁）
+  document.querySelectorAll('#sideNav .nav-item').forEach(a => {
+    a.classList.toggle('active', a.dataset.sub === sub);
+  });
+  const st = document.getElementById('sideSub');
+  const subObj = conf.subs.find(x => x.id === sub);
+  if (st && subObj) st.textContent = conf.label + ' / ' + subObj.label;
+
+  try { localStorage.setItem('lastTab', g + '/' + sub); } catch (e) {}
+
+  if (window.innerWidth <= 900) {
+    const sb = document.getElementById('sidebar');
+    if (sb) sb.classList.remove('open');
+  }
+  window.scrollTo(0, 0);
+
   activateSub(sub);
 }
 
 /* 切换主标签 */
 function switchTab(t) {
-  // 兼容旧调用：如果传的是子页面 id，自动找它属于哪个组
+  // 兼容旧调用：传子页 id 时自动找它属于哪个组
   if (!GROUPS[t]) {
+    let found = null;
     for (const [gk, gv] of Object.entries(GROUPS)) {
-      if (gv.subs.some(x => x.id === t)) { curGroup = gk; curSub = t; break; }
+      if (gv.subs.some(x => x.id === t)) { found = gk; break; }
     }
-    if (!curGroup) return;
+    if (!found) return;
+    curGroup = found;
+    curSub = t;
   } else {
     if (curGroup !== t) curSub = GROUPS[t].subs[0].id;
     curGroup = t;
   }
 
   const conf = GROUPS[curGroup];
-
-  // 主标签高亮
-  Object.keys(GROUPS).forEach(k => {
-    const bt = document.getElementById('tabbtn-' + k);
-    if (bt) bt.className = 'tab' + (k === curGroup ? ' active' : '');
-  });
 
   // 隐藏所有子页（跨组），显示本组当前子页
   allSubIds().forEach(id => {
@@ -4586,26 +4648,43 @@ function switchTab(t) {
     el.style.display = (inGroup && id === curSub) ? 'block' : 'none';
   });
 
-  // 渲染二级标签栏
-  const bar = document.getElementById('subTabs');
-  if (bar) {
-    if (conf.subs.length <= 1) {
-      bar.style.display = 'none';
-    } else {
-      bar.style.display = 'flex';
-      bar.innerHTML = conf.subs.map(x =>
-        `<button class="tab" data-sub="${x.id}" onclick="subTab('${x.id}')"
-           style="font-size:12.5px;padding:6px 13px">${x.label}</button>`).join('');
-      bar.querySelectorAll('.tab').forEach(b => {
-        b.className = 'tab' + (b.dataset.sub === curSub ? ' active' : '');
-      });
-    }
-  }
+  renderSideNav();
 
-  // 记住当前状态，刷新后还能停在原处
+  // 侧栏底部显示当前位置
+  const subObj = conf.subs.find(x => x.id === curSub);
+  const st = document.getElementById('sideSub');
+  if (st && subObj) st.textContent = conf.label + ' / ' + subObj.label;
+
   try { localStorage.setItem('lastTab', curGroup + '/' + curSub); } catch (e) {}
 
+  // 手机上选完自动收起
+  if (window.innerWidth <= 900) {
+    const sb = document.getElementById('sidebar');
+    if (sb) sb.classList.remove('open');
+  }
+  window.scrollTo(0, 0);
+
   activateSub(curSub);
+}
+
+/* 渲染侧边栏目录 */
+function renderSideNav() {
+  const nav = document.getElementById('sideNav');
+  if (!nav) return;
+  nav.innerHTML = Object.entries(GROUPS).map(([k, g]) => {
+    const gActive = (k === curGroup);
+    const subs = g.subs.map(x => {
+      const on = gActive && x.id === curSub;
+      return `<a class="nav-item${on ? ' active' : ''}" data-sub="${x.id}"
+                onclick="subTab('${x.id}')">${x.label}</a>`;
+    }).join('');
+    return `<div class="nav-group${gActive ? ' active' : ''}" data-g="${k}">
+      <div class="nav-head" onclick="switchTab('${k}')">
+        <span>${g.label}</span><span class="arw">▶</span>
+      </div>
+      <div class="nav-subs">${subs}</div>
+    </div>`;
+  }).join('');
 }
 
 
