@@ -1826,7 +1826,7 @@ function renderBigChart() {
   const agg0 = aggregateK(d, bigState.period);
   if (!agg0 || !agg0.dates.length) return;
   // 补 25% 空点（让最后一根在 80% 位置）
-  const PAD2 = Math.round(agg0.dates.length * 0.25);
+  const PAD2 = Math.round(agg0.dates.length * 0.40);   // 大图补 40%，最后一根落在 ~58% 位置
   const padN2 = (n) => Array(n).fill(null);
   const padD2 = (n) => Array(n).fill('-');
   const agg = {
@@ -1971,7 +1971,7 @@ window.addEventListener('resize', () => { if (chartBig) chartBig.resize(); });
 function renderMainChart(d) {
   state.lastAnalyze = d;          // 图层要用
   // 末尾补 25% 空点：让最后一根K线落在画面 80% 处，右边留白方便看趋势/画线
-  const PAD = Math.round((d.dates || []).length * 0.25);
+  const PAD = 0;   // 原图不留白，K线占满整个绘图区；留白只在大图弹窗里做
   const padNull = (n) => Array(n).fill(null);
   const padDash = (n) => Array(n).fill('-');   // candlestick 不支持 null，用 '-'
   const dates = d.dates.concat(Array(PAD).fill(''));
@@ -2024,9 +2024,9 @@ function renderMainChart(d) {
       { scale: true, gridIndex: 2, splitNumber: 2, splitLine: { lineStyle: { color: '#1d2636' } }, axisLabel: { color: '#8b98ac', fontSize: 10 } }
     ],
     dataZoom: [
-      // 补了 25% 空点，start 必须是 0（显示全部含空点），最后一根才落在 80% 位置
-      { type: 'inside', xAxisIndex: [0, 1, 2], start: 0, end: 100 },
-      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 16, start: 0, end: 100, borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
+      // 原图不留白：显示最近 45%，最后一根贴在右边
+      { type: 'inside', xAxisIndex: [0, 1, 2], start: 55, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 16, start: 55, end: 100, borderColor: '#232d3f', fillerColor: 'rgba(43,122,238,.15)', textStyle: { color: '#8b98ac' } }
     ],
     series: [
       { name: 'K线', type: 'candlestick', data: kline, xAxisIndex: 0, yAxisIndex: 0,
