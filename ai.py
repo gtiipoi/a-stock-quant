@@ -30,12 +30,15 @@ HIST_PATH = "ai_history.json"
 PRESETS = {
     "zhipu": {
         "base": "https://open.bigmodel.cn/api/paas/v4",
-        "model": "glm-4-flash",
+        "model": "glm-4.5-flash",
         "name": "智谱 GLM（有免费额度）",
         "models": [
-            {"id": "glm-4-flash", "note": "免费", "tool": True},
+            {"id": "glm-4.5-flash", "note": "最新，免费", "tool": True},
+            {"id": "glm-4-flash", "note": "免费（上一代）", "tool": True},
+            {"id": "glm-4.5-air", "note": "¥0.8/百万", "tool": True},
             {"id": "glm-4-air", "note": "¥0.5/百万", "tool": True},
             {"id": "glm-4-plus", "note": "¥5/百万", "tool": True},
+            {"id": "glm-4.5", "note": "¥4/百万", "tool": True},
             {"id": "glm-4", "note": "¥100/百万", "tool": True},
         ],
         "key_url": "https://open.bigmodel.cn/usercenter/apikeys",
@@ -349,7 +352,7 @@ def _exec_tool(name: str, args: dict) -> dict:
         if name == "get_positions":
             import positions as P
             items = P.load_items()
-            acc = P.load_account()
+            acc = P.get_account()
             rows = []
             for it in items:
                 rows.append({
@@ -395,6 +398,107 @@ def _exec_tool(name: str, args: dict) -> dict:
 
     except Exception as e:
         return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:150]}"}
+
+
+# ══════════════════════════════════════════════════════════════
+#  上下文：让 AI 一开始就知道你的情况
+# ══════════════════════════════════════════════════════════════
+def build_context() -> str:
+    """实时拉持仓/费率/关注股，拼成 AI 的背景知识"""
+    parts = []
+
+    # ── 持仓 ──
+    try:
+        import positions as P
+        items = P.load_items()
+        acc = P.get_account()
+        if items:
+            lines = []
+            for it in items:
+                lines.append(
+                    f"{it.get('name') or ''} {it.get('code')} "
+                    f"{it.get('shares')}股 成本{it.get('cost')}"
+                )
+            parts.append("当前持仓：" + "；".join(lines))
+            cap = (acc or {}).get("capital")
+            if cap:
+                parts.append(f"账户本金：{cap:.0f} 元")
+        else:
+            parts.append("当前没有持仓（positions.json 是空的）")
+    except Exception as e:
+        parts.append(f"（持仓读取失败：{type(e).__name__}）")
+
+    # ── 费率 ──
+    try:
+        import cost as C
+        parts.append(
+            f"交易费率：佣金万0.86（双边，最低5元）、印花税千1（卖出）、"
+            f"过户费万0.1（双边）；买卖一次综合约 "
+            f"{(C.FEE_RATE * 2 + C.STAMP_RATE + C.TRANSFER_RATE * 2) * 100:.3f}%"
+        )
+    except Exception:
+        pass
+
+    # ── 自选股 ──
+    try:
+        import json as _j
+        # 自选在前端 localStorage，后端拿不到；提示 AI
+        parts.append("（自选股存在浏览器本地，你看不到，需要时让用户说代码）")
+    except Exception:
+        pass
+
+    # ── 长期记忆（用户手动加的）──
+    mem = load_memory()
+    if mem:
+        parts.append("用户留下的长期记忆：")
+        for m in mem[-15:]:
+            parts.append(f"  · {m}")
+
+    # ── 当前时间 ──
+    parts.append(f"现在时间：{time.strftime('%Y-%m-%d %H:%M')}（周{'日一二三四五六'[int(time.strftime('%w'))]}）")
+
+    return "\n".join(parts)
+
+
+MEM_PATH = "ai_memory.json"
+
+
+def load_memory() -> list:
+    if not os.path.exists(MEM_PATH):
+        return []
+    try:
+        d = json.load(open(MEM_PATH, encoding="utf-8"))
+        return d.get("items", [])
+    except Exception:
+        return []
+
+
+def add_memory(text: str) -> dict:
+    items = load_memory()
+    text = (text or "").strip()
+    if not text:
+        return {"ok": False, "error": "空记忆"}
+    if text in items:
+        return {"ok": True, "note": "已经有了", "count": len(items)}
+    items.append(text)
+    json.dump({"items": items, "updated": time.strftime("%Y-%m-%d %H:%M:%S")},
+              open(MEM_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return {"ok": True, "count": len(items)}
+
+
+def del_memory(idx: int) -> dict:
+    items = load_memory()
+    if 0 <= idx < len(items):
+        items.pop(idx)
+        json.dump({"items": items, "updated": time.strftime("%Y-%m-%d %H:%M:%S")},
+                  open(MEM_PATH, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        return {"ok": True, "count": len(items)}
+    return {"ok": False, "error": "索引越界"}
+
+
+def memory_list() -> dict:
+    items = load_memory()
+    return {"ok": True, "items": items, "count": len(items)}
 
 
 SYSTEM_PROMPT = """你是「量化工具」里内嵌的 AI 助手，直接帮用户操作这个 A 股量化分析工具。
@@ -466,7 +570,10 @@ def _call_llm(messages: list, tools: list = None) -> dict:
 def chat(user_msg: str, max_rounds: int = 4) -> dict:
     """一轮对话，支持多轮工具调用"""
     hist = _load_hist()
-    msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
+    # 每次对话都重新组装上下文（持仓/费率会变）
+    ctx = build_context()
+    sys_prompt = SYSTEM_PROMPT + "\n\n【用户当前情况】\n" + ctx
+    msgs = [{"role": "system", "content": sys_prompt}]
     msgs += hist[-20:]   # 最近 10 轮
     msgs.append({"role": "user", "content": user_msg})
 

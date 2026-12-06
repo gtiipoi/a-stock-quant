@@ -3528,6 +3528,74 @@ async function aiBoot() {
 
 let aiPresets = {};   // 从 /api/ai/status 拿
 
+
+async function aiShowMem() {
+  const box = document.getElementById('aiMsgs');
+  box.innerHTML = '<div class="muted" style="padding:14px">加载中…</div>';
+  try {
+    const [m, c] = await Promise.all([
+      jget('/api/ai/memory', 30000),
+      jget('/api/ai/context', 60000),
+    ]);
+    const items = m.items || [];
+    box.innerHTML = `
+      <div class="ai-cfg">
+        <div style="color:#e3e9f2;font-size:13px;margin-bottom:8px">AI 的长期记忆</div>
+        <div style="font-size:11px;margin-bottom:10px">这些会一直告诉 AI，每次对话都带上。</div>
+
+        <div style="background:#0b111a;border:1px solid #232d3f;border-radius:6px;padding:9px;margin-bottom:12px">
+          <div style="font-size:10.5px;color:#2b7aee;margin-bottom:5px">自动获取的背景（实时更新）</div>
+          <div style="font-size:11px;line-height:1.8;white-space:pre-wrap;color:#8b98ac">${c.context || ''}</div>
+        </div>
+
+        <div style="font-size:10.5px;color:#fbbf24;margin-bottom:5px">我手动加的（${items.length} 条）</div>
+        <div id="aiMemList">${items.length ? items.map((x, i) =>
+          `<div style="display:flex;gap:6px;padding:5px 0;border-bottom:1px dashed #232d3f;font-size:11.5px">
+            <span style="flex:1;color:#d7dee8">${x}</span>
+            <a href="#" onclick="aiDelMem(${i});return false;" style="color:#f87171;font-size:11px">删</a>
+          </div>`).join('') : '<div style="font-size:11px;color:#6b7688">还没有</div>'}</div>
+
+        <div style="margin-top:12px">
+          <input id="aiMemInput" placeholder="加一条，比如「我做短线，持股不超过5天」"
+            style="width:100%;padding:8px;background:#0b111a;border:1px solid #232d3f;
+                   border-radius:6px;color:#d7dee8;font-size:11.5px;outline:none">
+          <button onclick="aiAddMem()" style="margin-top:6px">加上</button>
+        </div>
+
+        <div style="margin-top:10px;font-size:10.5px;color:#6b7688;line-height:1.8">
+          建议加这些：<br>
+          · 你的交易风格（短线/中线/价值）<br>
+          · 你的风险偏好（能接受多大回撤）<br>
+          · 你不喜欢的行业或股票<br>
+          · 你希望 AI 用什么口径回答（简洁/详细）
+        </div>
+      </div>`;
+  } catch (e) {
+    box.innerHTML = `<div style="color:#f87171;padding:14px">${e.message}</div>`;
+  }
+}
+
+async function aiAddMem() {
+  const inp = document.getElementById('aiMemInput');
+  const text = (inp.value || '').trim();
+  if (!text) return;
+  try {
+    const r = await fetch('/api/ai/memory', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const d = await r.json();
+    if (d.ok) { aiShowMem(); } else { alert(d.error || '失败'); }
+  } catch (e) { alert(e.message); }
+}
+
+async function aiDelMem(idx) {
+  try {
+    await fetch('/api/ai/memory?idx=' + idx, { method: 'DELETE' });
+    aiShowMem();
+  } catch (e) {}
+}
+
 async function aiShowCfg() {
   // 先拉预置
   if (!Object.keys(aiPresets).length) {
@@ -3551,7 +3619,7 @@ async function aiShowCfg() {
       填一个支持工具调用的 API Key，就能让我帮你操作这个工具。<br><br>
       <label style="font-size:11px">服务商</label>
       <select id="aiProvider" onchange="aiProviderChange()">${opts}</select>
-      <label style="font-size:11px">模型</label>
+      <label style="font-size:11px">模型（可直接输入新模型名）</label>
       <select id="aiModel"></select>
       <div id="aiModelNote" style="font-size:10.5px;color:#6b7688;margin:-4px 0 8px"></div>
       <label style="font-size:11px">API Key</label>
@@ -3569,24 +3637,32 @@ function aiProviderChange() {
   const note = document.getElementById('aiModelNote');
   const urlBox = document.getElementById('aiKeyUrl');
 
-  // 模型下拉
-  sel.innerHTML = (preset.models || []).map(m =>
-    `<option value="${m.id}">${m.id}　${m.note || ''}${m.tool === false ? '　⚠不支持工具调用' : ''}</option>`
-  ).join('') || '<option value="">（手动填模型名）</option>';
+  // 模型：可输入 + 下拉提示（随时换模型，不用改代码）
+  const listId = 'aiModelOpts';
+  const curModel = preset.model || '';
+  sel.outerHTML = `<input id="aiModel" list="${listId}" value="${curModel}"
+    placeholder="模型名，可直接输入" autocomplete="off"
+    style="width:100%;padding:8px;margin:4px 0 8px;background:#0b111a;
+           border:1px solid #232d3f;border-radius:6px;color:#d7dee8;font-size:12px;outline:none">
+    <datalist id="${listId}">
+      ${(preset.models || []).map(m =>
+        `<option value="${m.id}">${m.note || ''}</option>`).join('')}
+    </datalist>`;
 
-  if (!(preset.models || []).length) {
-    sel.outerHTML = `<input id="aiModel" placeholder="模型名，如 foo-chat">`;
-  }
-
-  // 不支持工具调用的提醒
-  sel.onchange = () => {
-    const m = (preset.models || []).find(x => x.id === sel.value);
+  const inp = document.getElementById('aiModel');
+  inp.oninput = () => {
+    const m = (preset.models || []).find(x => x.id === inp.value.trim());
     if (m && m.tool === false) {
-      note.innerHTML = `<span style="color:#f87171">⚠ 这个模型不支持工具调用，AI 助手用不了（它没法执行操作）</span>`;
+      note.innerHTML = `<span style="color:#f87171">⚠ 这个模型不支持工具调用，AI 助手用不了</span>`;
+    } else if (m) {
+      note.innerHTML = `<span style="color:#4ade80">✓ ${m.note || ''}</span>`;
+    } else if (inp.value.trim()) {
+      note.innerHTML = `<span style="color:#8b98ac">自定义模型，直接保存即可（服务商支持就能用）</span>`;
     } else {
-      note.textContent = m ? (m.note || '') : '';
+      note.textContent = '';
     }
   };
+  inp.oninput();
 
   // 拿 key 的链接
   if (preset.key_url) {
@@ -6507,6 +6583,7 @@ setTimeout(function initFromHash() {
       <b>AI 助手</b>
       <span class="st" id="aiStatus">检查中…</span>
       <span style="margin-left:auto;display:flex;gap:8px">
+        <a href="#" onclick="aiShowMem();return false;" style="font-size:11px;color:#6b7688">记忆</a>
         <a href="#" onclick="aiShowCfg();return false;" style="font-size:11px;color:#6b7688">设置</a>
         <a href="#" onclick="aiClear();return false;" style="font-size:11px;color:#6b7688">清空</a>
         <a href="#" onclick="toggleAi();return false;" style="font-size:14px;color:#8b98ac">✕</a>

@@ -2237,6 +2237,33 @@ def api_cost_calc():
 
 
 # ---------------- AI 助手 ----------------
+
+
+@app.route("/api/ai/memory", methods=["GET", "POST", "DELETE"])
+def api_ai_memory():
+    import ai as AI
+    try:
+        if request.method == "GET":
+            return jsonify(AI.memory_list())
+        if request.method == "POST":
+            d = request.get_json(silent=True) or {}
+            return jsonify(AI.add_memory(d.get("text")))
+        idx = int(request.args.get("idx", -1))
+        return jsonify(AI.del_memory(idx))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
+@app.route("/api/ai/context")
+def api_ai_context():
+    """看 AI 现在知道的背景"""
+    import ai as AI
+    try:
+        return jsonify({"ok": True, "context": AI.build_context()})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
 @app.route("/api/ai/status")
 def api_ai_status():
     import ai as AI
