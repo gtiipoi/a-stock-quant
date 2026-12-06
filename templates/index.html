@@ -283,6 +283,65 @@
   .disc-sec[open] > summary{margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid #232d3f}
   .disc-sec > summary h3{display:inline;margin:0;font-size:13px;color:#e3e9f2;
     font-weight:600;padding:0}
+
+  /* ===== 全局反馈 ===== */
+  /* 顶部加载条 */
+  #dshBar{position:fixed;top:0;left:0;height:3px;width:0;z-index:99999;
+    background:linear-gradient(90deg,#2b7aee,#22d3ee,#4ade80);
+    box-shadow:0 0 8px rgba(43,122,238,.7);transition:width .3s ease,opacity .3s;
+    opacity:0;pointer-events:none}
+  #dshBar.on{opacity:1}
+
+  /* Toast */
+  #dshToast{position:fixed;right:24px;bottom:88px;z-index:99998;display:flex;
+    flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+  .dsh-toast{padding:10px 16px;border-radius:8px;font-size:12.5px;color:#e3e9f2;
+    background:#1a2233;border:1px solid #2a3444;box-shadow:0 8px 28px rgba(0,0,0,.5);
+    animation:dshToastIn .25s ease;max-width:340px;line-height:1.6;
+    display:flex;align-items:flex-start;gap:8px}
+  .dsh-toast.ok{border-color:rgba(74,222,128,.5);background:rgba(74,222,128,.1)}
+  .dsh-toast.err{border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.1)}
+  .dsh-toast.warn{border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.1)}
+  .dsh-toast .ico{font-size:14px;flex-shrink:0}
+  @keyframes dshToastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+  @keyframes dshToastOut{to{opacity:0;transform:translateX(20px)}}
+
+  /* 卡片悬停浮起（只在桌面） */
+  @media (hover:hover){
+    .card{transition:border-color .18s,box-shadow .18s,transform .18s}
+    .card:hover{border-color:#2f3d52;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+    .nav-item,.tab{transition:all .15s}
+  }
+
+  /* 按钮点击涟漪 */
+  button{position:relative;overflow:hidden}
+  button::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,.25);
+    opacity:0;pointer-events:none;transition:opacity .3s}
+  button:active::after{opacity:1;transition:none}
+
+  /* 按钮加载态 */
+  button.busy{opacity:.6;pointer-events:none;position:relative;color:transparent!important}
+  button.busy::before{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;
+    margin:-7px 0 0 -7px;border:2px solid rgba(255,255,255,.3);
+    border-top-color:#fff;border-radius:50%;animation:dshSpin .7s linear infinite}
+  @keyframes dshSpin{to{transform:rotate(360deg)}}
+
+  /* 数字滚动（初始时隐藏，动画后显示） */
+  .dsh-count{display:inline-block}
+
+  /* 内容淡入 */
+  @keyframes dshFadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .dsh-fade{animation:dshFadeIn .3s ease}
+
+  /* 高亮闪一下（数据更新时） */
+  @keyframes dshFlash{0%,100%{background:transparent}50%{background:rgba(43,122,238,.18)}}
+  .dsh-flash{animation:dshFlash .7s ease}
+
+  /* 骨架屏 */
+  @keyframes dshSk{0%{background-position:-200px 0}100%{background-position:calc(200px + 100%) 0}}
+  .dsh-skel{background:linear-gradient(90deg,#141b27 25%,#1d2636 50%,#141b27 75%);
+    background-size:200px 100%;animation:dshSk 1.2s infinite linear;border-radius:4px;
+    color:transparent!important;user-select:none}
 </style>
 </head>
 <body>
@@ -3765,11 +3824,12 @@ async function aiSaveCfg() {
     });
     const d = await r.json();
     if (d.ok) {
+      toast('AI 配置已保存', 'ok');
       document.getElementById('aiMsgs').innerHTML = '';
       document.getElementById('aiMsgs').dataset.loaded = '';
       aiBoot();
     } else {
-      alert('保存失败：' + (d.error || ''));
+      toast('保存失败：' + (d.error || ''), 'err');
     }
   } catch (e) { alert('保存失败：' + e.message); }
 }
@@ -3866,13 +3926,123 @@ async function sendAi() {
 
 
 
+
+/* ================= 全局 UI 反馈 ================= */
+(function () {
+  const bar = () => document.getElementById('dshBar');
+  let barTimer = null, barPct = 0;
+
+  window.dshBarStart = function () {
+    const b = bar(); if (!b) return;
+    clearInterval(barTimer);
+    barPct = 8;
+    b.classList.add('on');
+    b.style.width = '8%';
+    barTimer = setInterval(() => {
+      barPct += Math.max(0.5, (90 - barPct) * 0.08);
+      if (barPct > 90) barPct = 90;
+      b.style.width = barPct + '%';
+    }, 180);
+  };
+
+  window.dshBarDone = function () {
+    const b = bar(); if (!b) return;
+    clearInterval(barTimer);
+    b.style.width = '100%';
+    setTimeout(() => {
+      b.classList.remove('on');
+      setTimeout(() => { b.style.width = '0'; }, 320);
+    }, 120);
+  };
+
+  /* Toast */
+  window.toast = function (msg, type) {
+    const box = document.getElementById('dshToast');
+    if (!box) return;
+    const icons = { ok: '✅', err: '❌', warn: '⚠️', info: 'ℹ️' };
+    const el = document.createElement('div');
+    el.className = 'dsh-toast ' + (type || 'info');
+    el.innerHTML = `<span class="ico">${icons[type] || icons.info}</span><span>${msg}</span>`;
+    box.appendChild(el);
+    setTimeout(() => {
+      el.style.animation = 'dshToastOut .25s ease forwards';
+      setTimeout(() => el.remove(), 260);
+    }, 3200);
+  };
+
+  /* 自动包装 fetch：显示顶部加载条 + 失败弹 toast */
+  const _fetch = window.fetch;
+  window.fetch = function (...args) {
+    window.dshBarStart();
+    const p = _fetch.apply(this, args);
+    p.then(r => {
+      window.dshBarDone();
+      // 只在 4xx/5xx 时提示，避免噪音
+      if (r.status >= 500) {
+        window.toast && window.toast('服务端出错（HTTP ' + r.status + '）', 'err');
+      }
+    }).catch(e => {
+      window.dshBarDone();
+      window.toast && window.toast('网络请求失败：' + (e.message || ''), 'err');
+    });
+    return p;
+  };
+
+  /* 按钮点击态：任意 button 点击后短暂显示 spinner，防止重复点击 */
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled || btn.classList.contains('busy')) return;
+    if (btn.closest('.nav-head') || btn.closest('.nav-item')) return;  // 侧边栏不加
+    if (btn.id === 'aiFab' || btn.closest('#aiPanel')) return;         // AI 面板不加
+    btn.classList.add('busy');
+    setTimeout(() => btn.classList.remove('busy'), 600);
+  }, true);
+
+  /* 数字滚动 */
+  window.dshCountUp = function (el, to, dur) {
+    if (!el) return;
+    const from = 0;
+    const d = dur || 700;
+    const t0 = performance.now();
+    (function step(t) {
+      const k = Math.min(1, (t - t0) / d);
+      const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      el.textContent = v;
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  };
+
+  /* 骨架屏：把容器变成占位条 */
+  window.dshSkeleton = function (el, lines) {
+    if (!el) return;
+    const n = lines || 3;
+    el.innerHTML = Array(n).fill(0).map((_, i) =>
+      `<div class="dsh-skel" style="height:12px;margin-bottom:8px;width:${60 + (i * 13) % 40}%"></div>`
+    ).join('');
+  };
+
+  /* 内容淡入 */
+  window.dshFadeIn = function (el) {
+    if (!el) return;
+    el.classList.remove('dsh-fade');
+    void el.offsetWidth;
+    el.classList.add('dsh-fade');
+  };
+})();
+
 /* ================= 交易纪律 ================= */
 async function loadDiscipline() {
   const hero = document.getElementById('discScoreWrap');
   const cats = document.getElementById('discCats');
   const rules = document.getElementById('discRules');
   const tag = document.getElementById('discTag');
-  hero.innerHTML = '<div class="muted">判定中…要拉行情和财务数据</div>';
+  hero.innerHTML = '';
+  dshSkeleton(hero, 3);
+  const _sk = document.createElement('div');
+  _sk.className = 'muted';
+  _sk.style.cssText = 'margin-top:10px;font-size:11.5px';
+  _sk.textContent = '判定中… 要拉行情和财务数据，约 10~30 秒';
+  hero.appendChild(_sk);
   cats.innerHTML = '';
   rules.innerHTML = '';
 
@@ -3884,7 +4054,7 @@ async function loadDiscipline() {
     const r = 54, circ = 2 * Math.PI * r;
     const dash = circ * (d.score / 100);
     hero.innerHTML = `
-      <div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap">
+      <div class="dsh-fade" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap">
         <div style="position:relative;width:130px;height:130px;flex-shrink:0">
           <svg width="130" height="130" style="transform:rotate(-90deg)">
             <circle cx="65" cy="65" r="${r}" fill="none" stroke="#1b2330" stroke-width="10"/>
@@ -3894,7 +4064,7 @@ async function loadDiscipline() {
           </svg>
           <div style="position:absolute;inset:0;display:flex;flex-direction:column;
             align-items:center;justify-content:center">
-            <div style="font-size:30px;font-weight:bold;color:${d.color};line-height:1">${d.score}</div>
+            <div id="discScoreNum" style="font-size:30px;font-weight:bold;color:${d.color};line-height:1">0</div>
             <div style="font-size:10.5px;color:#6b7688;margin-top:2px">/ 100</div>
           </div>
         </div>
@@ -3911,6 +4081,8 @@ async function loadDiscipline() {
           <div style="font-size:10.5px;color:#6b7688;margin-top:8px">${d.note}</div>
         </div>
       </div>`;
+
+    dshCountUp(document.getElementById('discScoreNum'), d.score, 900);
 
     // ══════════ 升级路径 ══════════
     if (d.upgrade) {
@@ -4229,6 +4401,7 @@ async function loadHealth(force) {
     if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; msg.textContent = ''; return; }
 
     msg.textContent = `检测于 ${d.checked_at}${d.cached ? '（缓存，5分钟内）' : ''}`;
+    toast(`${d.healthy}/${d.total} 个数据源正常`, d.broken === 0 ? 'ok' : 'warn');
     tag.textContent = `${d.healthy}/${d.total} 正常`;
 
     const color = d.broken === 0 ? '#4ade80' : d.broken <= 2 ? '#fbbf24' : '#f87171';
@@ -6475,7 +6648,7 @@ async function addWatch() {
   if (!raw) { showErr('先输入代码或名称'); return; }
   const code = await resolveCode(raw);
   let a = getWatch();
-  if (!a.includes(code)) { a.push(code); setWatch(a); showErr('已加入自选：' + code); }
+  if (!a.includes(code)) { a.push(code); setWatch(a); showErr('已加入自选：' + code); if (window.toast) toast('已加入自选：' + code, 'ok'); }
   else showErr('已在自选中：' + code);
   renderWatch();
 }
@@ -6485,7 +6658,7 @@ async function addWatchFromInput() {
   if (!raw) return;
   const code = await resolveCode(raw);
   let a = getWatch();
-  if (!a.includes(code)) { a.push(code); setWatch(a); showErr('已加入自选：' + code); }
+  if (!a.includes(code)) { a.push(code); setWatch(a); showErr('已加入自选：' + code); if (window.toast) toast('已加入自选：' + code, 'ok'); }
   else showErr('已在自选中：' + code);
   document.getElementById('watchInput').value = '';
   renderWatch();
@@ -6493,7 +6666,7 @@ async function addWatchFromInput() {
 
 function quickAdd(code) {
   let a = getWatch();
-  if (!a.includes(code)) { a.push(code); setWatch(a); showErr('已加入自选：' + code); }
+  if (!a.includes(code)) { a.push(code); setWatch(a); showErr('已加入自选：' + code); if (window.toast) toast('已加入自选：' + code, 'ok'); }
   else showErr('已在自选中：' + code);
 }
 
@@ -6857,6 +7030,15 @@ function switchTab(t) {
   }
   window.scrollTo(0, 0);
 
+  // 页面切换淡入
+
+
+  const curEl = document.getElementById('tab-' + curSub);
+
+
+  if (curEl && window.dshFadeIn) window.dshFadeIn(curEl);
+
+
   activateSub(curSub);
 }
 
@@ -7045,6 +7227,11 @@ setTimeout(function initFromHash() {
       <button id="aiSend" onclick="sendAi()">发送</button>
     </div>
   </div>
+
+
+  <!-- 全局反馈 -->
+  <div id="dshBar"></div>
+  <div id="dshToast"></div>
 
 </body>
 </html>
