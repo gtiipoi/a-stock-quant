@@ -859,6 +859,18 @@
       <div id="csvResult"></div>
     </div>
     <div class="card">
+      <h3>从雪球同步 <span id="xqTag"></span></h3>
+      <div class="muted" style="margin-bottom:8px;line-height:1.8">
+        把雪球里的自选股直接拉进来（需要配置 xueqiu_cookie.json）
+      </div>
+      <div class="bar" style="margin-bottom:8px">
+        <button onclick="syncXQWatch()">同步雪球自选股</button>
+        <button class="ghost" onclick="loadXQHot()">看雪球热门榜</button>
+        <span class="muted" id="xqMsg" style="align-self:center"></span>
+      </div>
+      <div id="xqResult"></div>
+    </div>
+    <div class="card">
       <h3>导出 Excel</h3>
       <div class="muted" style="margin-bottom:8px">导出的文件包含「持仓」和「交易日志」两个工作表</div>
       <a href="/api/export/excel" class="tab" style="display:inline-block;text-decoration:none;padding:8px 16px">⬇ 下载 Excel</a>
@@ -2782,6 +2794,85 @@ function renderChipFund(f) {
   box.innerHTML = html;
 }
 
+
+
+/* ================= 雪球同步 ================= */
+async function syncXQWatch() {
+  const box = document.getElementById('xqResult');
+  const msg = document.getElementById('xqMsg');
+  const tag = document.getElementById('xqTag');
+  msg.textContent = '拉取中…';
+  try {
+    const st = await jget('/api/xueqiu/status', 30000);
+    if (!st.ok || !st.configured) {
+      msg.textContent = '❌ 还没配雪球 cookie';
+      tag.textContent = '';
+      return;
+    }
+    tag.textContent = `uid ${st.uid || ''} · ${st.exp_note || ''}`;
+
+    const d = await jget('/api/xueqiu/watchlist', 60000);
+    if (!d.ok) { msg.textContent = '❌ ' + (d.error || '失败'); return; }
+    if (!d.count) { msg.textContent = '雪球自选是空的'; box.innerHTML = ''; return; }
+
+    // 现有自选
+    const cur = getWatch();
+    const curCodes = new Set(cur.map(x => x.code));
+    const add = d.items.filter(x => !curCodes.has(x.code));
+
+    msg.textContent = `雪球 ${d.count} 只，其中 ${add.length} 只不在本地自选里`;
+    msg.style.color = '#4ade80';
+
+    box.innerHTML = `<div class="tblwrap" style="margin-top:8px;max-height:320px;overflow:auto">
+      <table><thead><tr><th>代码</th><th>名称</th><th>状态</th></tr></thead><tbody>
+      ${d.items.map(x => {
+        const has = curCodes.has(x.code);
+        return `<tr><td>${x.code}</td><td>${x.name}</td>
+          <td style="color:${has ? '#8b98ac' : '#4ade80'}">${has ? '已在自选' : '可添加'}</td></tr>`;
+      }).join('')}
+      </tbody></table></div>
+      ${add.length ? `<div class="bar" style="margin-top:8px">
+        <button onclick="applyXQWatch()">把 ${add.length} 只加进自选</button>
+        <span class="muted" style="align-self:center">代码和名称会一起写进本地自选</span>
+      </div>` : '<div class="muted" style="margin-top:6px">都已在自选里，不用加</div>'}`;
+
+    window._xqPending = add;
+  } catch (e) { msg.textContent = '❌ ' + e.message; }
+}
+
+function applyXQWatch() {
+  const add = window._xqPending || [];
+  if (!add.length) return;
+  let w = getWatch();
+  const has = new Set(w.map(x => x.code));
+  add.forEach(x => {
+    if (!has.has(x.code)) w.push({ code: x.code, name: x.name });
+  });
+  saveWatch(w);
+  document.getElementById('xqMsg').textContent = `✅ 已添加 ${add.length} 只到自选`;
+  document.getElementById('xqMsg').style.color = '#4ade80';
+  renderWatch();
+  syncXQWatch();
+}
+
+async function loadXQHot() {
+  const box = document.getElementById('xqResult');
+  const msg = document.getElementById('xqMsg');
+  msg.textContent = '拉取热度榜…';
+  try {
+    const d = await jget('/api/xueqiu/hot', 60000);
+    if (!d.ok) { msg.textContent = '❌ ' + (d.error || '失败'); return; }
+    msg.textContent = d.note || '';
+    box.innerHTML = `<div class="tblwrap" style="margin-top:8px;max-height:380px;overflow:auto">
+      <table><thead><tr><th>#</th><th>代码</th><th>名称</th><th>热度</th><th>涨跌</th></tr></thead><tbody>
+      ${d.items.map(x => `<tr>
+        <td>${x.rank}</td><td>${x.code}</td><td>${x.name}</td>
+        <td>${x.heat}</td>
+        <td style="color:${(x.pct || 0) >= 0 ? '#f87171' : '#4ade80'}">${x.pct > 0 ? '+' : ''}${x.pct ?? '--'}%</td>
+      </tr>`).join('')}
+      </tbody></table></div>`;
+  } catch (e) { msg.textContent = '❌ ' + e.message; }
+}
 
 /* ================= 板块联动 ================= */
 async function loadSectorBoard() {

@@ -2022,6 +2022,64 @@ def api_export_excel():
         return jsonify({"ok": False, "error": str(e)[:180]})
 
 
+
+
+# ---------------- 雪球（需登录 cookie） ----------------
+@app.route("/api/xueqiu/status")
+def api_xq_status():
+    import xueqiu as X
+    try:
+        return jsonify(X.status())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/xueqiu/quote")
+def api_xq_quote():
+    import xueqiu as X
+    codes = request.args.get("codes", "")
+    code_list = [c.strip() for c in codes.split(",") if c.strip()]
+    if not code_list:
+        code, err = _one_code(request.args.get("code"))
+        if err:
+            return jsonify({"ok": False, "error": err})
+        code_list = [code]
+    try:
+        return jsonify(X.quote(code_list))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/xueqiu/kline")
+def api_xq_kline():
+    import xueqiu as X
+    code, err = _one_code(request.args.get("code"))
+    if err:
+        return jsonify({"ok": False, "error": err})
+    try:
+        return jsonify(X.kline(code, days=int(request.args.get("days", 250))))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/xueqiu/watchlist")
+def api_xq_watchlist():
+    import xueqiu as X
+    try:
+        return jsonify(X.watchlist())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
+@app.route("/api/xueqiu/hot")
+def api_xq_hot():
+    import xueqiu as X
+    try:
+        return jsonify(X.hot_stocks())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:160]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
