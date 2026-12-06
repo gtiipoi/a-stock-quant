@@ -41,12 +41,17 @@ def load_cfg() -> dict:
         return {}
 
 
-def save_cfg(channel: str, webhook: str, secret: str = "") -> dict:
+def save_cfg(channel: str, webhook: str, secret: str = "", **extra) -> dict:
     webhook = (webhook or "").strip()
-    if not webhook.startswith("http"):
+    # 邮件渠道不用 webhook，用 smtp_user
+    if channel != "email" and not webhook.startswith("http"):
         return {"ok": False, "error": "webhook 必须是完整 URL"}
     cfg = {"channel": channel, "webhook": webhook, "secret": (secret or "").strip(),
            "enabled": True, "saved_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+    # 邮件附加字段
+    for k in ("smtp_user", "smtp_pass", "to", "smtp_host", "smtp_port", "smtp_ssl"):
+        if extra.get(k) not in (None, ""):
+            cfg[k] = extra[k]
     try:
         CFG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"ok": True, "channel": channel}
@@ -59,8 +64,14 @@ def status() -> dict:
     if not cfg.get("webhook"):
         return {"ok": True, "configured": False,
                 "note": "还没配置推送 —— 在下方填 webhook 就能每天早上收到盯盘清单"}
-    wh = cfg["webhook"]
-    return {"ok": True, "configured": True, "channel": cfg.get("channel"),
+    ch = cfg.get("channel")
+    if ch == "email":
+        return {"ok": True, "configured": True, "channel": "email",
+                "webhook_hint": cfg.get("smtp_user", ""),
+                "to": cfg.get("to"),
+                "saved_at": cfg.get("saved_at")}
+    wh = cfg.get("webhook", "")
+    return {"ok": True, "configured": True, "channel": ch,
             "webhook_hint": wh[:38] + "..." if len(wh) > 38 else wh,
             "saved_at": cfg.get("saved_at")}
 
@@ -83,6 +94,9 @@ def send(title: str, text: str, cfg: dict = None) -> dict:
 
     channel = cfg.get("channel") or "dingtalk"
     url = cfg["webhook"]
+
+    if channel == "email":
+        return send_email(title, text, cfg)
 
     try:
         if channel == "dingtalk":
@@ -169,3 +183,120 @@ def build_daily_report(report: dict, check: dict = None, alerts: dict = None) ->
     L.append("---")
     L.append("*数据来自本地量化工具，仅供研究参考*")
     return "\n".join(L)
+
+# ══════════════════════════════════════════════════════════════
+#  邮件推送（SMTP）—— 不需要任何第三方服务，最通用
+# ══════════════════════════════════════════════════════════════
+SMTP_PRESETS = {
+    "qq":    {"host": "smtp.qq.com", "port": 465, "ssl": True,
+              "hint": "QQ邮箱 → 设置 → 账户 → 开启「POP3/SMTP服务」→ 生成授权码"},
+    "163":   {"host": "smtp.163.com", "port": 465, "ssl": True,
+              "hint": "163邮箱 → 设置 → POP3/SMTP/IMAP → 开启 SMTP → 设置客户端授权密码"},
+    "126":   {"host": "smtp.126.com", "port": 465, "ssl": True,
+              "hint": "126邮箱 → 设置 → POP3/SMTP/IMAP → 开启 SMTP"},
+    "gmail": {"host": "smtp.gmail.com", "port": 587, "ssl": False,
+              "hint": "Gmail → 开启两步验证 → 应用专用密码"},
+    "outlook": {"host": "smtp.office365.com", "port": 587, "ssl": False,
+                "hint": "Outlook → 安全设置 → 应用密码"},
+}
+
+
+def send_email(title: str, text: str, cfg: dict) -> dict:
+    """发邮件
+
+    cfg 需要:  smtp_provider(或 smtp_host) / smtp_user / smtp_pass / to
+    smtp_pass 是**授权码**，不是邮箱登录密码
+    """
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.header import Header
+    from email.utils import formataddr
+
+    user = (cfg.get("smtp_user") or "").strip()
+    pwd = (cfg.get("smtp_pass") or "").strip()
+    to = (cfg.get("to") or "").strip() or user
+    if not user or not pwd:
+        return {"ok": False, "error": "缺邮箱账号或授权码"}
+
+    prov = (cfg.get("smtp_provider") or "").strip().lower()
+    host = (cfg.get("smtp_host") or "").strip()
+    port = int(cfg.get("smtp_port") or 465)
+    use_ssl = bool(cfg.get("smtp_ssl", True))
+
+    if not host:
+        pre = SMTP_PRESETS.get(prov)
+        if pre:
+            host, port, use_ssl = pre["host"], pre["port"], pre["ssl"]
+        else:
+            # 从邮箱域名猜
+            dom = user.split("@")[-1].lower()
+            if "qq.com" in dom:
+                host, port, use_ssl = "smtp.qq.com", 465, True
+            elif "163.com" in dom:
+                host, port, use_ssl = "smtp.163.com", 465, True
+            elif "126.com" in dom:
+                host, port, use_ssl = "smtp.126.com", 465, True
+            elif "gmail" in dom:
+                host, port, use_ssl = "smtp.gmail.com", 587, False
+            elif "outlook" in dom or "hotmail" in dom:
+                host, port, use_ssl = "smtp.office365.com", 587, False
+            else:
+                return {"ok": False, "error": f"猜不出 {dom} 的 SMTP 服务器，请在设置里填 smtp_host"}
+
+    # 正文：markdown 转简单 HTML
+    try:
+        html = _md_to_html(text)
+    except Exception:
+        html = f"<pre style='font-family:monospace'>{text}</pre>"
+
+    msg = MIMEText(html, "html", "utf-8")
+    msg["Subject"] = Header(title, "utf-8")
+    msg["From"] = formataddr(("量化工具", user))
+    msg["To"] = to
+
+    try:
+        if use_ssl:
+            srv = smtplib.SMTP_SSL(host, port, timeout=20)
+        else:
+            srv = smtplib.SMTP(host, port, timeout=20)
+            srv.starttls()
+        srv.login(user, pwd)
+        srv.sendmail(user, [x.strip() for x in to.split(",") if x.strip()], msg.as_string())
+        srv.quit()
+        return {"ok": True, "channel": "email",
+                "note": f"已发送到 {to}"}
+    except smtplib.SMTPAuthenticationError:
+        return {"ok": False,
+                "error": "登录被拒 —— 授权码不对（不是邮箱密码），或者没开 SMTP 服务"}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"}
+
+
+def _md_to_html(text: str) -> str:
+    """把 markdown 转成简单 HTML（够邮件看就行）"""
+    import re
+    lines = text.split("\n")
+    out = []
+    for ln in lines:
+        t = ln.rstrip()
+        if not t:
+            out.append("<div style='height:8px'></div>")
+            continue
+        if t.startswith("### "):
+            out.append(f"<h3 style='margin:14px 0 6px;color:#1a4d8f'>{t[4:]}</h3>")
+        elif t.startswith("## "):
+            out.append(f"<h2 style='margin:16px 0 8px;color:#0d3a6b'>{t[3:]}</h2>")
+        elif t.startswith("---"):
+            out.append("<hr style='border:none;border-top:1px solid #ddd;margin:12px 0'>")
+        elif t.startswith("*") and t.endswith("*") and len(t) > 2:
+            out.append(f"<p style='color:#888;font-size:12px;margin:4px 0'>{t.strip('*')}</p>")
+        else:
+            t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+            color = ""
+            if "🔴" in t or "跌破" in t:
+                color = "color:#c00;"
+            elif "🟡" in t:
+                color = "color:#b8860b;"
+            out.append(f"<div style='{color}margin:3px 0;line-height:1.7;font-size:14px'>{t}</div>")
+    return ("<div style='font-family:-apple-system,Segoe UI,Microsoft YaHei,sans-serif;"
+            "max-width:640px'>" + "".join(out) + "</div>")

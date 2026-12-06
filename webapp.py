@@ -1598,8 +1598,11 @@ def api_notify_config():
     import notify as NT
     try:
         b = request.get_json(force=True, silent=True) or {}
-        return jsonify(NT.save_cfg(b.get("channel", "dingtalk"),
-                                   b.get("webhook", ""), b.get("secret", "")))
+        return jsonify(NT.save_cfg(
+            b.get("channel", "email"),
+            b.get("webhook", ""), b.get("secret", ""),
+            smtp_user=b.get("smtp_user"), smtp_pass=b.get("smtp_pass"),
+            to=b.get("to"), smtp_host=b.get("smtp_host")))
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)[:160]})
 
