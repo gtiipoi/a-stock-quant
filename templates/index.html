@@ -741,6 +741,28 @@
 
   <!-- ============ 自选股 ============ -->
   
+
+  <!-- ============ 财报日历 ============ -->
+  <div id="tab-calendar" style="display:none">
+    <div class="card">
+      <h3>财报日历 <span>哪天出业绩，避开财报雷</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <button onclick="loadFinCalendar()">查持仓的披露计划</button>
+        <button class="ghost" onclick="loadUpcoming()">未来 90 天全市场披露</button>
+        <span class="muted" id="finMsg" style="align-self:center"></span>
+      </div>
+      <div id="finBox"></div>
+    </div>
+    <div class="card" id="upcomingWrap" style="display:none">
+      <h3>未来披露名单 <span id="upcomingTag"></span></h3>
+      <div class="tblwrap" style="max-height:480px;overflow:auto">
+        <table id="upcomingTable"><thead><tr>
+          <th>披露日</th><th>还剩</th><th>代码</th><th>名称</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+
   <!-- ============ 板块联动 ============ -->
   <div id="tab-sector" style="display:none">
     <div class="card">
@@ -832,10 +854,23 @@
       </div>
       <div class="bar" style="margin-bottom:8px">
         <input id="jReason" placeholder="当时为什么这么做？（一句话，这条最重要）" style="flex:1;min-width:280px">
-        <input id="jMood" placeholder="当时心态（可选）" style="width:180px">
+        <input id="jMood" placeholder="当时心态（可选）" style="width:150px">
         <button onclick="addJournal()">记一笔</button>
       </div>
+      <div class="bar" style="margin-bottom:8px">
+        <span class="muted" style="align-self:center;font-size:11.5px">决策复盘用（可选，但填了才有复盘）：</span>
+        <input id="jExpect" placeholder="预期价格，如 30" style="width:140px">
+        <input id="jExpectDays" placeholder="预期周期（天），如 20" style="width:150px">
+      </div>
       <div class="muted" id="jMsg"></div>
+    </div>
+    <div class="card">
+      <h3>📊 决策复盘 <span>你的判断准不准</span></h3>
+      <div class="bar" style="margin-bottom:8px">
+        <button onclick="loadReview()">复盘我的判断</button>
+        <span class="muted" style="align-self:center">要用「预期价 + 周期」的记录才能复盘</span>
+      </div>
+      <div id="reviewBox"></div>
     </div>
     <div class="card">
       <h3>历史记录 <span id="jTag"></span></h3>
@@ -2855,6 +2890,110 @@ function renderChipFund(f) {
 
 
 
+
+/* ================= 财报日历 ================= */
+async function loadFinCalendar() {
+  const box = document.getElementById('finBox');
+  const msg = document.getElementById('finMsg');
+  msg.textContent = '加载中…';
+  box.innerHTML = '';
+  try {
+    const d = await jget('/api/calendar/fin', 250000);
+    if (!d.ok) { msg.textContent = '❌ ' + (d.error || '失败'); return; }
+    msg.textContent = `${d.period_desc || d.period} · ${d.summary}`;
+    if (!d.count) { box.innerHTML = '<div class="muted">持仓里没有股票</div>'; return; }
+
+    box.innerHTML = d.items.map(x => {
+      if (!x.found) return `<div class="kv"><span>${x.code}</span><b class="muted">查不到披露信息</b></div>`;
+      const lv = { late: '#f87171', soon: '#fbbf24', upcoming: '#8b98ac', done: '#4ade80', unknown: '#8b98ac' }[x.level] || '#8b98ac';
+      const pf = x.performance;
+      return `<div class="card" style="padding:10px;margin-bottom:8px;border-color:${lv}44">
+        <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center">
+          <div><b>${x.name}</b> <span class="muted" style="font-size:11px">${x.code}</span></div>
+          <div style="color:${lv};font-size:13px">${x.status}</div>
+          ${x.first_plan ? `<div class="muted" style="font-size:11.5px">首次预约 ${x.first_plan}</div>` : ''}
+          ${x.actual ? `<div class="muted" style="font-size:11.5px">实际披露 ${x.actual}</div>` : ''}
+        </div>
+        ${pf ? `<div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:6px;font-size:12px">
+          <span>净利 <b style="color:${(pf.profit_yoy || 0) >= 0 ? '#f87171' : '#4ade80'}">${pf.profit_yi} 亿</b>
+            <span class="muted">同比 ${pf.profit_yoy}%</span></span>
+          <span>营收 ${pf.revenue_yi} 亿 <span class="muted">同比 ${pf.revenue_yoy}%</span></span>
+          <span>EPS ${pf.eps} <span class="muted">ROE ${pf.roe}%</span></span>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+  } catch (e) { msg.textContent = '❌ ' + e.message; }
+}
+
+async function loadUpcoming() {
+  const wrap = document.getElementById('upcomingWrap');
+  const tag = document.getElementById('upcomingTag');
+  wrap.style.display = 'block';
+  tag.textContent = '加载中…';
+  try {
+    const d = await jget('/api/calendar/upcoming?days=90', 250000);
+    if (!d.ok) { tag.textContent = d.error || '失败'; return; }
+    if (!d.count) { tag.textContent = '未来 90 天没有待披露的（' + (d.period || '') + ' 都披露完了）'; return; }
+    tag.textContent = `${d.count} 只 · ${d.period}`;
+    document.querySelector('#upcomingTable tbody').innerHTML = d.items.map(x => `<tr>
+      <td>${x.date}</td><td>${x.days_left} 天</td><td>${x.code}</td><td>${x.name}</td>
+    </tr>`).join('');
+  } catch (e) { tag.textContent = '❌ ' + e.message; }
+}
+
+/* ================= 决策复盘 ================= */
+async function loadReview() {
+  const box = document.getElementById('reviewBox');
+  box.innerHTML = '<div class="muted">复盘计算中…（要拉每只票的行情验证）</div>';
+  try {
+    const d = await jget('/api/review', 300000);
+    if (!d.ok) { box.innerHTML = `<div style="color:#f87171">${d.error}</div>`; return; }
+    if (!d.available) {
+      box.innerHTML = `<div class="muted">${d.note}</div>`;
+      return;
+    }
+
+    const rate = d.rate;
+    const rateColor = rate === null ? '#8b98ac' : rate >= 60 ? '#4ade80' : rate >= 45 ? '#fbbf24' : '#f87171';
+    let html = `<div class="card" style="padding:12px;border-color:${rateColor}55;background:${rateColor}11">
+      <div style="display:flex;gap:26px;flex-wrap:wrap;align-items:center">
+        <div><div class="muted">判断准确率</div>
+          <div style="font-size:26px;font-weight:bold;color:${rateColor}">${rate === null ? '--' : rate + '%'}</div>
+          <div class="muted" style="font-size:11px">${d.hit}/${d.done} 笔已到期</div></div>
+        <div><div class="muted">观察中</div>
+          <div style="font-size:18px;color:#d7dee8">${d.watching} 笔</div></div>
+        ${d.avg_return !== null ? `<div><div class="muted">平均实际收益</div>
+          <div style="font-size:18px;color:${d.avg_return >= 0 ? '#f87171' : '#4ade80'}">${d.avg_return}%</div></div>` : ''}
+      </div>
+      <div class="reason" style="margin-top:9px">${d.verdict}</div>
+    </div>`;
+
+    if (d.by_action && Object.keys(d.by_action).length) {
+      html += '<div style="margin-top:10px">';
+      for (const [k, v] of Object.entries(d.by_action)) {
+        const c = v.rate >= 60 ? '#4ade80' : v.rate >= 45 ? '#fbbf24' : '#f87171';
+        html += `<div class="kv"><span>${k}判断</span>
+          <b style="color:${c}">${v.rate}%（${v.hit}/${v.n}）</b></div>`;
+      }
+      html += '</div>';
+    }
+
+    html += '<div style="margin-top:10px">';
+    (d.items || []).forEach(x => {
+      const ic = { hit: '✅', miss: '❌', watching: '👀', nodata: '❔', neutral: '➖' }[x.status] || '·';
+      html += `<div style="padding:6px 0;border-bottom:1px dashed #232d3f;font-size:12.5px">
+        <span>${ic}</span> <b>${x.code}</b>
+        <span class="muted">${x.action} @${x.price || '--'} · 预期 ${x.expect} · ${x.expect_days}天</span>
+        <span class="muted" style="float:right">${x.date}</span>
+        <div style="font-size:11.5px;color:#9aa7b8;margin-top:2px">${x.verdict || ''}</div>
+      </div>`;
+    });
+    html += '</div>';
+    html += `<div class="muted" style="margin-top:8px;font-size:11px">${d.note || ''}</div>`;
+    box.innerHTML = html;
+  } catch (e) { box.innerHTML = `<div style="color:#f87171">${e.message}</div>`; }
+}
+
 /* ================= 雪球同步 ================= */
 async function syncXQWatch() {
   const box = document.getElementById('xqResult');
@@ -4857,6 +4996,7 @@ var GROUPS = {
       { id: 'sector', label: '板块联动' },
       { id: 'capital', label: '资金面' },
       { id: 'corporate', label: '公司行为' },
+      { id: 'calendar', label: '财报日历' },
     ],
   },
   tech: {
@@ -4922,6 +5062,7 @@ function activateSub(sub) {
   if (sub === 'sector') { if (!document.getElementById('sectorBoards').dataset.done) { document.getElementById('sectorBoards').dataset.done = '1'; loadSectorBoard(); } }
   if (sub === 'capital') { if (!document.getElementById('capPanels').dataset.done) { document.getElementById('capPanels').dataset.done = '1'; loadCapital(); } }
   if (sub === 'corporate') { }
+  if (sub === 'calendar') { if (!document.getElementById('finBox').dataset.done) { document.getElementById('finBox').dataset.done = '1'; loadFinCalendar(); } }
   if (sub === 'single') {
     setTimeout(() => [chartMain, chartEq, chartPat, chartMin].forEach(c => c && c.resize()), 60);
   }

@@ -112,7 +112,8 @@ def _save_journal(d: dict):
 
 
 def journal_add(code: str, action: str, price: float = None, shares: int = None,
-                reason: str = "", mood: str = "", date: str = None) -> dict:
+                reason: str = "", mood: str = "", date: str = None,
+                expect: float = None, expect_days: int = None) -> dict:
     """记一条交易日志
 
     reason 是核心：当时为什么买/卖，一句话。事后复盘就看这个。
@@ -127,6 +128,9 @@ def journal_add(code: str, action: str, price: float = None, shares: int = None,
         "shares": shares,
         "reason": (reason or "").strip(),
         "mood": (mood or "").strip(),
+        # 决策复盘用：预期目标价 + 预期周期（天）
+        "expect": expect,
+        "expect_days": expect_days,
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     d["entries"].append(entry)
@@ -328,3 +332,146 @@ def export_excel(report: dict, journal: dict = None) -> tuple:
 
     fname = f"持仓导出_{time.strftime('%Y%m%d_%H%M')}.xlsx"
     return buf.getvalue(), fname
+
+# ══════════════════════════════════════════════════════════════
+#  ⑤ 决策复盘 —— 记录判断 → 事后验证 → 统计你自己的准确率
+# ══════════════════════════════════════════════════════════════
+def review_journal(df_provider=None) -> dict:
+    """回溯所有带「预期」的日志，判断对错
+
+    判定规则：
+        买入 + 设了预期价 → 到周期末尾看价格是否 >= 预期（对）
+        卖出 + 设了预期价 → 看价格是否 <= 预期（对，卖出后跌了）
+        没到周期 → 还在观察中，不算
+    """
+    import datetime as dt
+
+    d = _load_journal()
+    entries = [x for x in d.get("entries", []) if x.get("expect") and x.get("expect_days")]
+    if not entries:
+        return {"ok": True, "available": False,
+                "total": len(d.get("entries", [])),
+                "note": "还没有带「预期」的记录 —— 复盘需要你记的时候填上目标价和周期"}
+
+    results = []
+    for e in entries:
+        code = e.get("code")
+        try:
+            created = dt.datetime.strptime(e.get("date") or e["created"][:10], "%Y-%m-%d").date()
+        except Exception:
+            continue
+        due = created + dt.timedelta(days=int(e["expect_days"]))
+        today = dt.date.today()
+
+        item = {
+            "id": e.get("id"), "code": code, "action": e.get("action"),
+            "date": e.get("date"), "price": e.get("price"),
+            "expect": e.get("expect"), "expect_days": e.get("expect_days"),
+            "due": due.strftime("%Y-%m-%d"),
+            "reason": e.get("reason"),
+        }
+
+        if today < due:
+            item["status"] = "watching"
+            item["verdict"] = f"还在观察期（{due.strftime('%m-%d')} 到期）"
+            results.append(item)
+            continue
+
+        # 到周期了，看实际价格
+        actual = None
+        if df_provider:
+            try:
+                df = df_provider(code)
+                if df is not None and len(df):
+                    df2 = df.copy()
+                    df2["date"] = df2["date"].astype(str).str[:10]
+                    # 找 due 之后第一个交易日
+                    after = df2[df2["date"] >= due.strftime("%Y-%m-%d")]
+                    if len(after):
+                        actual = float(after.iloc[0]["close"])
+                    else:
+                        actual = float(df2.iloc[-1]["close"])
+            except Exception:
+                pass
+
+        if actual is None:
+            item["status"] = "nodata"
+            item["verdict"] = "拿不到行情，无法验证"
+            results.append(item)
+            continue
+
+        item["actual"] = round(actual, 2)
+        exp = float(e["expect"])
+
+        if e.get("action") == "买入":
+            hit = actual >= exp
+            pct = round((actual / exp - 1) * 100, 2)
+        elif e.get("action") == "卖出":
+            hit = actual <= exp
+            pct = round((1 - actual / exp) * 100, 2)
+        else:
+            hit = None
+            pct = round((actual / exp - 1) * 100, 2)
+
+        item["status"] = "hit" if hit else ("miss" if hit is False else "neutral")
+        base = e.get("price")
+        if base:
+            item["actual_return"] = round((actual / float(base) - 1) * 100, 2)
+        item["verdict"] = (
+            f"{'✅ 判断对了' if hit else '❌ 判断错了' if hit is False else '观望着'}"
+            f"（预期 {exp}，实际 {actual}）")
+        results.append(item)
+
+    # 统计
+    done = [x for x in results if x["status"] in ("hit", "miss")]
+    hit_n = sum(1 for x in done if x["status"] == "hit")
+    watching = [x for x in results if x["status"] == "watching"]
+
+    # 分方向统计
+    by_action = {}
+    for a in ("买入", "卖出"):
+        sub = [x for x in done if x["action"] == a]
+        if sub:
+            h = sum(1 for x in sub if x["status"] == "hit")
+            by_action[a] = {"n": len(sub), "hit": h,
+                            "rate": round(h / len(sub) * 100, 0)}
+
+    # 实际收益分布
+    rets = [x.get("actual_return") for x in results if x.get("actual_return") is not None]
+
+    if not done:
+        verdict = f"{len(watching)} 笔还在观察期，还没有到期的可以做判断"
+    else:
+        rate = round(hit_n / len(done) * 100, 0)
+        if rate >= 70:
+            verdict = f"判断准确率 {rate}%（{hit_n}/{len(done)}）—— 你的判断值得相信"
+        elif rate >= 55:
+            verdict = f"判断准确率 {rate}%（{hit_n}/{len(done)}）—— 略高于抛硬币，还行"
+        elif rate >= 45:
+            verdict = f"判断准确率 {rate}%（{hit_n}/{len(done)}）—— 基本等于瞎猜，别太自信"
+        else:
+            verdict = f"判断准确率 {rate}%（{hit_n}/{len(done)}）—— 低于抛硬币，该反思方法了"
+
+        # 方向性建议
+        if len(by_action) == 2:
+            b, se = by_action["买入"], by_action["卖出"]
+            if b["rate"] < 45 and se["rate"] > 60:
+                verdict += "；你的看空判断比看多准，少追涨"
+            elif b["rate"] > 60 and se["rate"] < 45:
+                verdict += "；你的看多判断比看空准，别急着卖"
+
+    return {
+        "ok": True, "available": True,
+        "total": len(results),
+        "done": len(done), "watching": len(watching),
+        "hit": hit_n,
+        "rate": round(hit_n / len(done) * 100, 0) if done else None,
+        "by_action": by_action,
+        "avg_return": round(sum(rets) / len(rets), 2) if rets else None,
+        "best": max(results, key=lambda x: x.get("actual_return") or -999) if rets else None,
+        "worst": min(results, key=lambda x: x.get("actual_return") or 999) if rets else None,
+        "items": results,
+        "verdict": verdict,
+        "note": ("判断对错不等于赚钱：判断对了但仓位太小、判断错了但止损及时，结果完全不同。"
+                 "这里看的是你的判断力，不是盈亏。"),
+    }

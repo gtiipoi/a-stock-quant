@@ -2083,6 +2083,63 @@ def api_xq_hot():
         return jsonify({"ok": False, "error": str(e)[:160]})
 
 
+
+
+# ---------------- 财报日历 ----------------
+@app.route("/api/calendar/fin")
+def api_cal_fin():
+    """持仓/自选股的财报披露计划"""
+    import calendar_fin as CF
+    import positions as pos_mod
+
+    codes = request.args.get("codes")
+    if codes:
+        code_list = [c.strip() for c in codes.split(",") if c.strip()]
+    else:
+        code_list = [x.get("code") for x in pos_mod.load_items()]
+    try:
+        return jsonify(CF.for_stocks(code_list))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/calendar/upcoming")
+def api_cal_upcoming():
+    import calendar_fin as CF
+    try:
+        return jsonify(CF.upcoming(days=int(request.args.get("days", 60))))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+@app.route("/api/calendar/performance")
+def api_cal_perf():
+    import calendar_fin as CF
+    try:
+        r = CF.performance(request.args.get("date", "20260930"))
+        # by_code 太大，只返回统计
+        if r.get("by_code"):
+            byc = r.pop("by_code")
+            r["sample"] = dict(list(byc.items())[:5])
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
+# ---------------- 决策复盘 ----------------
+@app.route("/api/review")
+def api_review():
+    import portfolio_extra as PE
+
+    def prov(c):
+        return prepare(c)
+
+    try:
+        return jsonify(PE.review_journal(df_provider=prov))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""
