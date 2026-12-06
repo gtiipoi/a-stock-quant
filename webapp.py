@@ -2401,6 +2401,35 @@ def api_repurchase():
         return jsonify({"ok": False, "error": str(e)[:200]})
 
 
+
+
+# ---------------- 人生 K 线 ----------------
+@app.route("/api/life")
+def api_life():
+    import life as L
+    try:
+        return jsonify(L.kline())
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
+@app.route("/api/life/events", methods=["GET", "POST", "DELETE"])
+def api_life_events():
+    import life as L
+    try:
+        if request.method == "GET":
+            return jsonify(L.list_events())
+        if request.method == "POST":
+            d = request.get_json(silent=True) or {}
+            return jsonify(L.add_event(
+                d.get("date"), d.get("title"), d.get("change", 0),
+                d.get("icon", ""), d.get("note", "")))
+        idx = int(request.args.get("idx", -1))
+        return jsonify(L.del_event(idx))
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:250]})
+
+
 @app.route("/api/status")
 def status():
     """自检：数据源可用性、缓存数量、东财熔断状态"""

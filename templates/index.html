@@ -625,6 +625,16 @@
         <div class="card" style="padding:8px">
           <div id="discNav"></div>
         </div>
+        <div class="card" style="padding:10px 8px 6px;cursor:pointer" onclick="openLife()"
+             title="点开看我的人生 K 线">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">
+            <span style="font-size:12px">🌱</span>
+            <span style="font-size:11.5px;color:#d7dee8;font-weight:600">我的人生</span>
+            <span id="lifeIdx" style="margin-left:auto;font-size:10px;color:#4ade80"></span>
+          </div>
+          <div id="lifeMini" style="height:86px"></div>
+          <div id="lifeFoot" style="font-size:9.5px;color:#6b7688;text-align:center;margin-top:2px"></div>
+        </div>
       </div>
       <div class="disc-main">
         <div class="card" style="min-height:520px">
@@ -3954,6 +3964,201 @@ async function sendAi() {
 
 
 
+
+/* ================= 我的人生 K 线 ================= */
+var lifeChartMini = null, lifeChartBig = null, lifeData = null;
+
+async function loadLifeMini() {
+  var box = document.getElementById('lifeMini');
+  if (!box) return;
+  try {
+    var d = await jget('/api/life', 60000);
+    if (!d.ok || !d.bars.length) {
+      box.innerHTML = '<div class="muted" style="font-size:10px;text-align:center;padding-top:28px">还没有事件</div>';
+      return;
+    }
+    lifeData = d;
+    var idxEl = document.getElementById('lifeIdx');
+    var col = d.total_return >= 0 ? '#4ade80' : '#f87171';
+    if (idxEl) idxEl.innerHTML = '<span style="color:' + col + '">' + d.index + '</span>';
+    document.getElementById('lifeFoot').textContent =
+      (d.total_return >= 0 ? '+' : '') + d.total_return + '% · ' + d.count + ' 件事';
+
+    if (!lifeChartMini) lifeChartMini = echarts.init(box);
+    lifeChartMini.setOption({
+      animation: true,
+      grid: { left: 2, right: 2, top: 6, bottom: 2 },
+      xAxis: { type: 'category', data: d.bars.map(function (b) { return b.title; }),
+               show: false },
+      yAxis: { scale: true, show: false },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(20,26,38,.96)', borderColor: '#2a3444',
+        textStyle: { color: '#d7dee8', fontSize: 11 },
+        formatter: function (ps) {
+          var b = d.bars[ps[0].dataIndex];
+          return b.icon + ' ' + b.date + '<br><b>' + b.title + '</b><br>' +
+            '人生指数 ' + b.close + '（' + (b.change >= 0 ? '+' : '') + b.change + '%）' +
+            (b.note ? '<br><span style="color:#8b98ac">' + b.note + '</span>' : '');
+        }
+      },
+      series: [{
+        type: 'candlestick',
+        data: d.bars.map(function (b) { return b.ohlc; }),
+        itemStyle: { color: '#4ade80', color0: '#f87171',
+                     borderColor: '#4ade80', borderColor0: '#f87171' },
+        barMaxWidth: 9
+      }]
+    }, true);
+    setTimeout(function () { lifeChartMini.resize(); }, 80);
+  } catch (e) {}
+}
+
+function openLife() {
+  var m = document.getElementById('lifeModal');
+  m.style.display = 'block';
+  document.body.style.overflow = 'hidden';
+  setTimeout(function () {
+    if (!lifeChartBig) lifeChartBig = echarts.init(document.getElementById('lifeChart'));
+    renderLifeBig();
+    lifeChartBig.resize();
+    loadLifeList();
+  }, 60);
+}
+
+function closeLife() {
+  document.getElementById('lifeModal').style.display = 'none';
+  document.body.style.overflow = '';
+  document.getElementById('lifeAdd').style.display = 'none';
+}
+
+function renderLifeBig() {
+  if (!lifeChartBig || !lifeData) return;
+  var d = lifeData;
+  document.getElementById('lifeSummary').innerHTML =
+    '人生指数 <b style="color:' + (d.total_return >= 0 ? '#4ade80' : '#f87171') + '">' +
+    d.index + '</b>　·　总收益 ' + (d.total_return >= 0 ? '+' : '') + d.total_return +
+    '%　·　最大回撤 ' + d.max_drawdown + '%　·　' + d.verdict;
+
+  var names = d.bars.map(function (b) { return b.icon + ' ' + b.title; });
+  lifeChartBig.setOption({
+    backgroundColor: 'transparent',
+    animation: true,
+    grid: { left: 55, right: 24, top: 34, bottom: 60 },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'cross' },
+      backgroundColor: 'rgba(20,26,38,.96)', borderColor: '#2a3444',
+      textStyle: { color: '#d7dee8', fontSize: 12 },
+      formatter: function (ps) {
+        var b = d.bars[ps[0].dataIndex];
+        if (!b) return '';
+        return '<div style="font-size:13px;margin-bottom:4px">' + b.icon + ' <b>' + b.title +
+          '</b>　<span style="color:#8b98ac">' + b.date + '</span></div>' +
+          '人生指数 ' + b.close + '<br>' +
+          '变化 <b style="color:' + (b.change >= 0 ? '#4ade80' : '#f87171') + '">' +
+          (b.change >= 0 ? '+' : '') + b.change + '%</b><br>' +
+          '之前 ' + b.open + ' → 之后 ' + b.close +
+          (b.note ? '<br><span style="color:#8b98ac;font-size:11.5px">「' + b.note + '」</span>' : '');
+      }
+    },
+    xAxis: {
+      type: 'category', data: names,
+      axisLine: { lineStyle: { color: '#333' } },
+      axisLabel: { color: '#8b98ac', fontSize: 10.5, interval: 0, rotate: 30 }
+    },
+    yAxis: {
+      scale: true,
+      splitLine: { lineStyle: { color: '#1d2636' } },
+      axisLabel: { color: '#8b98ac', fontSize: 11 }
+    },
+    dataZoom: [{ type: 'inside' }],
+    series: [{
+      name: '人生指数',
+      type: 'candlestick',
+      data: d.bars.map(function (b) { return b.ohlc; }),
+      itemStyle: { color: '#4ade80', color0: '#f87171',
+                   borderColor: '#4ade80', borderColor0: '#f87171' },
+      barMaxWidth: 40,
+      markLine: {
+        symbol: 'none', silent: true, animation: false,
+        lineStyle: { color: 'rgba(139,152,172,.4)', width: 1, type: 'dashed' },
+        data: [{ yAxis: 100, label: { formatter: '起点 100', color: '#8b98ac', fontSize: 10 } }]
+      }
+    }]
+  }, true);
+}
+
+async function loadLifeList() {
+  var box = document.getElementById('lifeList');
+  if (!box) return;
+  try {
+    var d = await jget('/api/life/events', 30000);
+    if (!d.ok) { box.innerHTML = '<div class="muted">读取失败</div>'; return; }
+    if (!d.count) { box.innerHTML = '<div class="muted" style="font-size:11px">还没有事件</div>'; return; }
+    box.innerHTML = d.events.map(function (e, i) {
+      var col = (e.change || 0) >= 0 ? '#4ade80' : '#f87171';
+      return '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;' +
+        'border-bottom:1px dashed #1b2330;font-size:11.5px">' +
+        '<span style="color:#6b7688;width:76px;flex-shrink:0">' + e.date + '</span>' +
+        '<span style="width:16px">' + (e.icon || '⭐') + '</span>' +
+        '<span style="flex:1;color:#d7dee8">' + e.title + '</span>' +
+        '<span style="color:' + col + ';width:52px;text-align:right">' +
+          ((e.change || 0) >= 0 ? '+' : '') + e.change + '%</span>' +
+        '<a href="#" onclick="lifeDel(' + i + ');return false;" ' +
+          'style="color:#f87171;font-size:11px;width:16px;text-align:center">×</a></div>';
+    }).join('');
+  } catch (e) {}
+}
+
+function lifeShowAdd() {
+  var el = document.getElementById('lifeAdd');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  if (el.style.display === 'block' && !document.getElementById('lfDate').value) {
+    document.getElementById('lfDate').value = new Date().toISOString().slice(0, 10);
+  }
+}
+
+async function lifeAdd() {
+  var date = document.getElementById('lfDate').value;
+  var icon = document.getElementById('lfIcon').value.trim();
+  var title = document.getElementById('lfTitle').value.trim();
+  var change = document.getElementById('lfChange').value;
+  var note = document.getElementById('lfNote').value.trim();
+  if (!title) { toast('写一下发生了什么', 'warn'); return; }
+  if (change === '') { toast('填个涨跌幅，比如 +50 或 -30', 'warn'); return; }
+  try {
+    var r = await fetch('/api/life/events', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: date, title: title, change: parseFloat(change),
+                             icon: icon, note: note })
+    });
+    var d = await r.json();
+    if (d.ok) {
+      toast('加上了', 'ok');
+      document.getElementById('lfTitle').value = '';
+      document.getElementById('lfChange').value = '';
+      document.getElementById('lfNote').value = '';
+      document.getElementById('lfIcon').value = '';
+      await loadLifeMini();
+      var ld = await jget('/api/life', 60000);
+      if (ld.ok) { lifeData = ld; renderLifeBig(); }
+      loadLifeList();
+    } else { toast(d.error || '失败', 'err'); }
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function lifeDel(idx) {
+  if (!confirm('删掉这条？')) return;
+  try {
+    await fetch('/api/life/events?idx=' + idx, { method: 'DELETE' });
+    toast('删了', 'ok');
+    await loadLifeMini();
+    var ld = await jget('/api/life', 60000);
+    if (ld.ok) { lifeData = ld; renderLifeBig(); }
+    loadLifeList();
+  } catch (e) {}
+}
+
 /* ================= 公告 ================= */
 var ntData = null, ntCat = '';
 
@@ -4103,6 +4308,7 @@ async function discDLoad() {
     discD = d;
     discDScore(); discDMenu(); discSwitch(discIdx);
     discChLoad();
+    loadLifeMini();
   } catch (e) {
     sc.innerHTML = '<div style="color:#f87171">' + e.message + '</div>';
   }
@@ -7675,6 +7881,42 @@ setTimeout(function initFromHash() {
   <!-- 全局反馈 -->
   <div id="dshBar"></div>
   <div id="dshToast"></div>
+
+
+  <!-- 人生 K 线弹窗 -->
+  <div id="lifeModal" style="display:none;position:fixed;inset:0;background:rgba(5,8,14,.92);z-index:9997">
+    <div style="position:absolute;inset:24px;background:#0f1520;border:1px solid #232d3f;
+         border-radius:12px;display:flex;flex-direction:column;overflow:hidden">
+      <div style="padding:11px 16px;border-bottom:1px solid #232d3f;display:flex;align-items:center;gap:10px">
+        <b style="font-size:14px;color:#fff">🌱 我的人生 K 线</b>
+        <span id="lifeSummary" style="font-size:11.5px;color:#8b98ac"></span>
+        <span style="margin-left:auto;display:flex;gap:9px">
+          <a href="#" onclick="lifeShowAdd();return false;" style="font-size:11.5px;color:#2b7aee">+ 加一件事</a>
+          <a href="#" onclick="closeLife();return false;" style="font-size:14px;color:#8b98ac">✕</a>
+        </span>
+      </div>
+      <div id="lifeChart" style="flex:1;min-height:0"></div>
+      <div id="lifeAdd" style="display:none;padding:12px 16px;border-top:1px solid #232d3f;background:#121a27">
+        <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center">
+          <input id="lfDate" type="date" style="padding:7px;background:#0b111a;border:1px solid #232d3f;
+            border-radius:6px;color:#d7dee8;font-size:12px">
+          <input id="lfIcon" placeholder="😀" style="width:52px;padding:7px;background:#0b111a;
+            border:1px solid #232d3f;border-radius:6px;color:#d7dee8;font-size:12px;text-align:center">
+          <input id="lfTitle" placeholder="发生了什么（如：毕业）" style="flex:1;min-width:150px;padding:7px;
+            background:#0b111a;border:1px solid #232d3f;border-radius:6px;color:#d7dee8;font-size:12px">
+          <input id="lfChange" type="number" placeholder="涨跌%" style="width:90px;padding:7px;
+            background:#0b111a;border:1px solid #232d3f;border-radius:6px;color:#d7dee8;font-size:12px">
+          <input id="lfNote" placeholder="想说的话（可选）" style="flex:1;min-width:130px;padding:7px;
+            background:#0b111a;border:1px solid #232d3f;border-radius:6px;color:#d7dee8;font-size:12px">
+          <button onclick="lifeAdd()">保存</button>
+        </div>
+      </div>
+      <div style="padding:10px 16px;border-top:1px solid #1b2330;max-height:190px;overflow:auto">
+        <div style="font-size:11px;color:#6b7688;margin-bottom:6px">所有事件（点 × 删）</div>
+        <div id="lifeList"></div>
+      </div>
+    </div>
+  </div>
 
 </body>
 </html>
