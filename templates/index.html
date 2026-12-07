@@ -208,28 +208,7 @@
     .wrap{flex:1;min-width:0;max-width:1480px;margin:0;padding:16px 26px 40px;box-sizing:border-box}
     .nav-toggle{display:none}
 
-    @media (max-width:900px){
-      body{display:block}
-      .sidebar{
-        width:auto;flex:none;height:auto;
-        position:sticky;top:0;z-index:60;
-        border-right:none;border-bottom:1px solid #232d3f;
-        padding:9px 13px;overflow:visible;
-        display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-      }
-      .brand{padding:0;font-size:13px;flex:1}
-      .brand small{display:none}
-      .nav-toggle{
-        display:block;position:static;
-        background:#1a2233;border:1px solid #2a3444;color:#9aa7b8;
-        border-radius:5px;padding:5px 13px;font-size:12px;cursor:pointer;
-      }
-      #sideNav{display:none;width:100%;margin-top:9px;max-height:62vh;overflow-y:auto}
-      .sidebar.open #sideNav{display:block}
-      .nav-head{padding:8px 2px;font-size:12.5px}
-      .nav-item{padding:8px 2px 8px 14px;font-size:12.5px}
-      .wrap{padding:12px 12px 40px;max-width:none}
-    }
+  /* 手机版侧边栏折叠已移除（用户不要手机版） */
   
   /* ===== AI 助手 ===== */
   #aiFab{position:fixed;right:24px;bottom:24px;width:52px;height:52px;border-radius:50%;
@@ -379,7 +358,6 @@
 <body>
 <aside class="sidebar" id="sidebar">
   <div class="brand">📈 量化工具<small id="sideSub">输入代码或名称</small></div>
-  <button class="nav-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">目录 ▾</button>
   <nav id="sideNav"></nav>
   <div class="side-foot" id="sideFoot"></div>
 </aside>

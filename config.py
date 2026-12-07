@@ -89,4 +89,4 @@ STRATEGY_LABELS = {
 ACCESS_PASSWORD = "quant2026"
 
 # 是否允许局域网访问（True = 手机能连，False = 只有本机能用）
-ALLOW_LAN = True
+ALLOW_LAN = False   # 关掉手机/局域网访问（用户不要手机版）

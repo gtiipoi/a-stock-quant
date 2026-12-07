@@ -1,0 +1,24 @@
+删掉手机版显示（用户不要手机版）
+
+用户：这种情况没开全屏的时候还是会显示手机版，我不用手机功能，不要有手机版显示了
+
+根因：@media (max-width:900px) 里的侧边栏折叠
+  .sidebar{ position:sticky; display:flex; ... }   侧边栏变顶部横条
+  .nav-toggle{ display:block; }                    冒出「目录」按钮
+  #sideNav{ display:none; }                        导航藏起来
+  .sidebar.open #sideNav{ display:block; }         点「目录」才展开
+
+窗口宽度 < 900px 就触发，所以不全屏就变手机版。
+
+改动：
+① 删掉第 211~232 行整个 @media(max-width:900px) 块（22 行）
+   只保留一行注释说明
+② 删掉 <button class="nav-toggle">目录</button> 按钮
+③ config.py: ALLOW_LAN = True -> False（关掉手机/局域网访问）
+   现在只监听 127.0.0.1:5000
+
+教训：第一次用正则删，把 @media 后面到下一个 \n} 都吃了，
+文件从 444KB 掉到 379KB（丢了 65KB 样式）。
+git checkout 回滚后改用行号精确删除，只掉了 1KB。
+
+验证：800px 窄窗口截图，侧边栏正常在左侧，没有目录按钮，没有折叠。
