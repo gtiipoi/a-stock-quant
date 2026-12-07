@@ -466,33 +466,42 @@ def batch():
 
 @app.route("/api/index")
 def index_overview():
+    """三大指数实时行情（新浪实时接口，一次拿全部）"""
     now = time.time()
-    if _index_cache["data"] and now - _index_cache["at"] < INDEX_TTL:
+    if _index_cache["data"] and now - _index_cache["at"] < 120:
         return jsonify({"ok": True, "indexes": _index_cache["data"], "cached": True})
+
     import akshare as ak
     out = []
+    try:
+        df = ak.index_zh_spot_sina()
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"{type(e).__name__}: {str(e)[:100]}"})
+
+    if df is None or len(df) == 0:
+        return jsonify({"ok": False, "error": "指数行情为空"})
+
     for sym, name in INDEXES.items():
         try:
-            try:
-                df = ak.index_zh_daily_sina(symbol=sym)
-            except AttributeError:
-                df = ak.stock_zh_index_daily(symbol=sym)
-            if df is None or len(df) == 0:
-                out.append({"name": name, "error": "无数据"})
+            row = df[df["代码"] == sym]
+            if len(row) == 0:
+                out.append({"name": name, "error": "没这只指数"})
                 continue
-            last = df.iloc[-1]
-            prev = df.iloc[-2] if len(df) > 1 else last
-            chg = (float(last["close"]) - float(prev["close"])) / float(prev["close"]) * 100
+            r = row.iloc[0]
             out.append({
-                "name": name, "code": sym,
-                "close": round(float(last["close"]), 2),
-                "chg": round(chg, 2),
-                "date": str(last["date"])[:10],
+                "name": name,
+                "code": sym,
+                "close": round(float(r["最新价"]), 2),
+                "chg": round(float(r["涨跌幅"]), 2),
+                "amount": float(r.get("成交额") or 0),
             })
         except Exception as e:
-            out.append({"name": name, "error": f"{type(e).__name__}: {e}"})
-    _index_cache["data"] = out
-    _index_cache["at"] = now
+            out.append({"name": name, "error": f"{type(e).__name__}"})
+
+    if any(not x.get("error") for x in out):
+        _index_cache["data"] = out
+        _index_cache["at"] = now
+
     return jsonify({"ok": True, "indexes": out})
 
 
