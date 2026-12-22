@@ -9,6 +9,7 @@ cache/
 # 备份与临时产物
 _removed/
 _t*/
+_shot_*/
 _backup_*/
 *.bak*
 *.bak_*
@@ -20,6 +21,8 @@ positions.json
 notify.json
 config.json
 xueqiu_cookie.json
+journal.json
+rating_snapshots.json
 
 # 系统与编辑器
 .vscode/
