@@ -5,7 +5,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.9+-blue)
 ![Flask](https://img.shields.io/badge/Flask-3.x-green)
-![License](https://img.shields.io/badge/License-MIT-yellow)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue)
 
 ---
 
@@ -17,19 +17,25 @@
 
 ---
 
+## ⚠️ 重要使用声明
+
+本项目允许**个人学习、研究和自用**，可以自由使用、修改、分发，但必须遵守：
+
+- **保持开源**：二次修改、再分发必须继续以 GPL-3.0 开源，不得闭源。
+- **禁止倒卖**：不得将本项目（含修改版、打包产物）用于任何商业售卖、付费社群、引流推广、转售牟利等行为。
+- **数据版权**：行情数据来自公开接口，版权归原权利方所有，仅用于个人学习研究。
+
+详见 [LICENSE](LICENSE)。
+
+---
+
 ## 📸 界面截图
 
-**个股分析** —— K线（日/周/月）+ MACD / KDJ / RSI 指标 + 五档盘口
+![截图 1](screenshots/screenshot-1.png)
 
-![个股分析](screenshots/stock-analysis.png)
+![截图 2](screenshots/screenshot-2.png)
 
-**市场行情** —— 大盘指数 + 全市场涨跌排行
-
-![市场行情](screenshots/market-rankings.png)
-
-**策略回测** —— 历史回测与收益曲线
-
-![策略回测](screenshots/backtest.png)
+![截图 3](screenshots/screenshot-3.png)
 
 ---
 
@@ -168,7 +174,7 @@ py webapp.py
 
 ## 📄 许可证
 
-本项目采用 [MIT License](LICENSE)，可自由使用、修改、分发，但需保留版权声明。
+本项目采用 [GPL-3.0 License](LICENSE)。**保持开源、禁止倒卖、禁止商用**，详见上方「重要使用声明」。
 
 ---
 
